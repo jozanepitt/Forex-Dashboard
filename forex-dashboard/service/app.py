@@ -27,6 +27,7 @@ import vwap9ema_strategy
 import ema1350_cross
 import vwap_bounce_strategy
 import sweep_strategy
+import crt_strategy
 import fetcher
 import hang_watchdog
 import restart
@@ -284,6 +285,29 @@ def sweep():
     result["cached_at"] = int(now)
     _SWEEP_CACHE["payload"] = result
     _SWEEP_CACHE["ts"] = now
+    return jsonify(result)
+
+
+_CRT_9AM_CACHE: dict[str, object] = {"ts": 0.0, "payload": None}
+_CRT_9AM_TTL_SECS = 60
+
+
+@app.get("/crt-9am")
+def crt_9am():
+    """9AM CRT (NY PM) scanner from cached M15. Same NY H4 buckets as 1AM/5AM."""
+    import time as _t
+
+    now = _t.time()
+    if _CRT_9AM_CACHE["payload"] is not None and (now - _CRT_9AM_CACHE["ts"]) < _CRT_9AM_TTL_SECS:
+        return jsonify(_CRT_9AM_CACHE["payload"])
+    candles_by_pair = {
+        sym: {"m15": cache.read_candles(sym, "15min", limit=400)}
+        for sym in crt_strategy.CRT_UNIVERSE
+    }
+    result = crt_strategy.analyze_universe_9am(candles_by_pair)
+    result["cached_at"] = int(now)
+    _CRT_9AM_CACHE["payload"] = result
+    _CRT_9AM_CACHE["ts"] = now
     return jsonify(result)
 
 

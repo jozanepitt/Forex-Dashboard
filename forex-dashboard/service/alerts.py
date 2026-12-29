@@ -692,6 +692,80 @@ def alert_crt_5am_setup(pair: str, row: dict):
                  pair, setup, grade, kt, session)
 
 
+def alert_crt_9am_setup(pair: str, row: dict):
+    """9AM CRT (NY PM) Discord alert. Same gates as the local 1AM alert:
+    DISCORD_SIGNALS CRT9AM, Grade A plus Grade B only at CRT_B_MIN_SCORE
+    (default 7), key time WAITING or ACTIVE, live session only."""
+    import os
+    if os.environ.get("CRT_9AM_ALERTS_ENABLED", "true").lower() not in ("1", "true", "yes"):
+        return
+    if not _signal_allowed("CRT9AM", row.get("timeframe"), row.get("grade")):
+        return
+    setup = row.get("setup")
+    grade = row.get("grade")
+    kt = row.get("key_time_status")
+    if setup not in ("BUY", "SELL"):
+        return
+    a_only = os.environ.get("CRT_9AM_GRADE_A_ONLY", "false").lower() in ("1", "true", "yes")
+    if grade not in (("A",) if a_only else ("A", "B")):
+        return
+    if grade == "B" and (row.get("score") or 0) < int(os.environ.get("CRT_B_MIN_SCORE", "7")):
+        log.debug("CRT-9AM SUPPRESSED %s: Grade B score %s < min", pair, row.get("score"))
+        return
+    if kt not in ("WAITING", "ACTIVE"):
+        return
+    if not row.get("session_is_live", True):
+        return
+    session = row.get("session_9am_sast", "")
+    rule = f"crt9am_{setup.lower()}_{session.replace(' ', '_').replace(':', '')}"
+    if _is_throttled(pair, rule):
+        return
+
+    arrow = "\U0001F4C8" if setup == "BUY" else "\U0001F4C9"
+    badge = "\u2B50 " if grade == "A" else ""
+    colour = 0xFFD700 if grade == "A" else (_COLOURS["strong_buy"] if setup == "BUY" else _COLOURS["strong_sell"])
+    plan = _build_crt_trade_plan(pair, row, setup, candle_key="candle_9am")
+    if plan:
+        plan_str = (f"Entry `{_fmt_price(plan['entry'])}` | SL `{_fmt_price(plan['sl'])}`\n"
+                    f"TP1 `{_fmt_price(plan['tp1'])}` (1:2) | TP2 `{_fmt_price(plan['tp2'])}` (1:3)")
+        plan_src = "M15 OB" if plan["ob_used"] else "9AM open"
+    else:
+        plan_str, plan_src = "-", "-"
+    c9 = row.get("candle_9am") or {}
+    c9_str = (f"O `{_fmt_price(c9.get('open'))}` -> C `{_fmt_price(c9.get('close'))}` ({c9.get('type', '?')})"
+              if c9.get("open") is not None and c9.get("close") is not None else "-")
+    hi, lo = row.get("crt_range_high"), row.get("crt_range_low")
+    rng = f"`{_fmt_price(hi)}` / `{_fmt_price(lo)}`" if (hi and lo) else "-"
+    intra = row.get("intraday_profile") or {}
+    intra_str = intra.get("label", "-") if isinstance(intra, dict) else "-"
+    prov = row.get("provisional", False)
+    prov_suffix = f"  (9AM candle still forming, {row.get('m15_count', 0)}/16 M15 bars)" if prov else ""
+    fields = [
+        {"name": "Setup", "value": f"**{setup}**", "inline": True},
+        {"name": "Grade", "value": f"{badge}**{grade} ({row.get('score', 0)}/12)**", "inline": True},
+        {"name": "Key Time", "value": f"**{kt}** | {row.get('key_time_window_sast', '')}", "inline": True},
+        {"name": "Trade Plan", "value": plan_str, "inline": False},
+        {"name": "Entry Source", "value": plan_src, "inline": True},
+        {"name": "9AM Candle", "value": c9_str, "inline": True},
+        {"name": "CRT Range H/L", "value": rng, "inline": True},
+        {"name": "Market Profile", "value": f"{row.get('profile_type', '?')} - {row.get('profile_label', '')}", "inline": False},
+        {"name": "Intraday", "value": intra_str, "inline": True},
+        {"name": "DOL Bias", "value": row.get("dol_bias") or "-", "inline": True},
+        {"name": "SMT", "value": row.get("smt", "NONE"), "inline": True},
+        {"name": "OHLC Pattern", "value": row.get("ohlc_pattern", "?"), "inline": True},
+    ]
+    embed = {
+        "title": f"{arrow} {badge}{pair} - 9AM CRT (NY PM) {setup}{prov_suffix}",
+        "description": row.get("notes") or "9AM CRT scanner: NY PM confluence.",
+        "color": colour,
+        "fields": fields,
+        "footer": {"text": f"9AM CRT | session {session} SAST | {_now_utc_str()} ({_now_sast_str()} SAST)"},
+    }
+    if _post_discord(embed):
+        _mark_sent(pair, rule)
+        log.info("CRT-9AM alert sent: %s %s grade=%s kt=%s session=%s", pair, setup, grade, kt, session)
+
+
 def evaluate_pair(pair_symbol: str, signal: str, score: float,
                   checklist_score: int, active_setup: Optional[dict],
                   adr_consumed: float, price: Optional[float] = None,

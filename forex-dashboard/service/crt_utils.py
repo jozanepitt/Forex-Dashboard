@@ -36,6 +36,33 @@ def bucket_start_ny(dt_ny: datetime) -> datetime:
     return start
 
 
+SAST = ZoneInfo("Africa/Johannesburg")
+NY_H4_OPEN_HOURS = (17, 21, 1, 5, 9, 13)
+
+
+def ny_h4_candle_bounds(day_ny: datetime, open_hour: int) -> dict:
+    """Exact start/end of one NY-aligned forex H4 candle.
+
+    Uses the same America/New_York clock as bucket_start_ny / ny_dt.
+    SAST is Africa/Johannesburg (UTC+2, no DST).
+    """
+    if open_hour not in NY_H4_OPEN_HOURS:
+        raise ValueError(f"open_hour must be one of {NY_H4_OPEN_HOURS}, got {open_hour}")
+    start = day_ny.astimezone(NY).replace(hour=open_hour, minute=0, second=0, microsecond=0)
+    end = start + timedelta(hours=4)
+    start_utc = start.astimezone(timezone.utc)
+    end_utc = end.astimezone(timezone.utc)
+    return {
+        "open_hour_ny": open_hour,
+        "start_ny": start,
+        "end_ny": end,
+        "start_utc": start_utc,
+        "end_utc": end_utc,
+        "start_sast": start.astimezone(SAST),
+        "end_sast": end.astimezone(SAST),
+    }
+
+
 def build_h4_buckets(m15_candles: list[dict]) -> dict[datetime, dict]:
     """Group M15 candles into NY-aligned H4 buckets.
 
@@ -534,6 +561,72 @@ def detect_intraday_profile_5am(
             return {"profile": "ny_reversal", "label": "NY Reversal", "direction": ny_dir}
 
     return {"profile": "pending", "label": "5AM formed, awaiting NY confirmation"}
+
+
+def detect_intraday_profile_9am(
+    buckets: dict[datetime, dict],
+    anchor_9am: datetime,
+    crt_range_high: Optional[float],
+    crt_range_low: Optional[float],
+) -> dict:
+    """9AM CRT profiles: NY reversal vs NY continuation.
+
+    NY reversal: 1AM and 5AM expanded the same way, 9AM sweeps the combined
+    range and closes back inside in the opposite direction.
+    NY continuation: London (1AM) made the high or low of day, 5AM ranged,
+    9AM takes the 5AM high or low and continues.
+    """
+    b_1am = buckets.get(anchor_9am - timedelta(hours=8))
+    b_5am = buckets.get(anchor_9am - timedelta(hours=4))
+    b_9am = buckets.get(anchor_9am)
+    if not b_9am:
+        return {"profile": "unknown", "label": "Insufficient data"}
+
+    nine_dir = ("bullish" if b_9am["close"] > b_9am["open"]
+                else "bearish" if b_9am["close"] < b_9am["open"]
+                else "doji")
+    swept_high = crt_range_high is not None and b_9am["high"] > crt_range_high
+    swept_low = crt_range_low is not None and b_9am["low"] < crt_range_low
+    closed_inside = (
+        crt_range_low is not None and crt_range_high is not None
+        and crt_range_low <= b_9am["close"] <= crt_range_high
+    )
+
+    def _dir(b):
+        if not b:
+            return None
+        if b["close"] > b["open"]:
+            return "bullish"
+        if b["close"] < b["open"]:
+            return "bearish"
+        return "doji"
+
+    dir_1am = _dir(b_1am)
+    dir_5am = _dir(b_5am)
+    if dir_1am and dir_5am and dir_1am == dir_5am and dir_1am != "doji" and closed_inside:
+        if dir_1am == "bullish" and swept_high and nine_dir == "bearish":
+            return {"profile": "ny_reversal",
+                    "label": "NY Reversal (1AM+5AM expanded up, 9AM sweeps high and reverses)",
+                    "direction": "bearish"}
+        if dir_1am == "bearish" and swept_low and nine_dir == "bullish":
+            return {"profile": "ny_reversal",
+                    "label": "NY Reversal (1AM+5AM expanded down, 9AM sweeps low and reverses)",
+                    "direction": "bullish"}
+
+    if b_1am and b_5am:
+        five_ranged = b_5am["high"] <= b_1am["high"] and b_5am["low"] >= b_1am["low"]
+        if five_ranged and b_1am["low"] <= b_5am["low"] and b_9am["low"] < b_5am["low"] and nine_dir == "bullish":
+            return {"profile": "ny_continuation",
+                    "label": "NY Continuation (London low of day, 5AM ranged, 9AM takes 5AM low and continues)",
+                    "direction": "bullish"}
+        if five_ranged and b_1am["high"] >= b_5am["high"] and b_9am["high"] > b_5am["high"] and nine_dir == "bearish":
+            return {"profile": "ny_continuation",
+                    "label": "NY Continuation (London high of day, 5AM ranged, 9AM takes 5AM high and continues)",
+                    "direction": "bearish"}
+
+    if nine_dir != "doji":
+        return {"profile": "pending", "label": f"9AM {nine_dir}, profile pending", "direction": nine_dir}
+    return {"profile": "pending", "label": "9AM doji, profile pending"}
 
 
 # Backwards-compat alias — older callers (audit scripts) may still import this.
