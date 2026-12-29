@@ -27,6 +27,7 @@ import hodlob_strategy
 import btmm_anchor_strategy
 import vwap_bounce_strategy
 import sweep_strategy
+import crt_strategy
 import fetcher
 import hang_watchdog
 import restart
@@ -297,6 +298,68 @@ def sweep():
     result["cached_at"] = int(now)
     _SWEEP_CACHE["payload"] = result
     _SWEEP_CACHE["ts"] = now
+    return jsonify(result)
+
+
+def _crt_scan_cached(analyze_fn):
+    """Run a CRT universe scan from the M15 cache (same feed as the scheduler)."""
+    import time as _t
+
+    now = _t.time()
+    candles_by_pair = {
+        sym: {"m15": cache.read_candles(sym, "15min", limit=400)}
+        for sym in crt_strategy.CRT_UNIVERSE
+    }
+    result = analyze_fn(candles_by_pair)
+    result["cached_at"] = int(now)
+    return result
+
+
+_CRT_CACHE: dict[str, object] = {"ts": 0.0, "payload": None}
+_CRT_5AM_CACHE: dict[str, object] = {"ts": 0.0, "payload": None}
+_CRT_9AM_CACHE: dict[str, object] = {"ts": 0.0, "payload": None}
+_CRT_TTL_SECS = 60
+
+
+@app.get("/crt")
+def crt():
+    """1AM CRT (London) scanner across the CRT universe, from cached M15."""
+    import time as _t
+
+    now = _t.time()
+    if _CRT_CACHE["payload"] is not None and (now - _CRT_CACHE["ts"]) < _CRT_TTL_SECS:
+        return jsonify(_CRT_CACHE["payload"])
+    result = _crt_scan_cached(crt_strategy.analyze_universe)
+    _CRT_CACHE["payload"] = result
+    _CRT_CACHE["ts"] = now
+    return jsonify(result)
+
+
+@app.get("/crt-5am")
+def crt_5am():
+    """5AM CRT (NY Open) scanner across the CRT universe, from cached M15."""
+    import time as _t
+
+    now = _t.time()
+    if _CRT_5AM_CACHE["payload"] is not None and (now - _CRT_5AM_CACHE["ts"]) < _CRT_TTL_SECS:
+        return jsonify(_CRT_5AM_CACHE["payload"])
+    result = _crt_scan_cached(crt_strategy.analyze_universe_5am)
+    _CRT_5AM_CACHE["payload"] = result
+    _CRT_5AM_CACHE["ts"] = now
+    return jsonify(result)
+
+
+@app.get("/crt-9am")
+def crt_9am():
+    """9AM CRT (NY PM) scanner across the CRT universe, from cached M15."""
+    import time as _t
+
+    now = _t.time()
+    if _CRT_9AM_CACHE["payload"] is not None and (now - _CRT_9AM_CACHE["ts"]) < _CRT_TTL_SECS:
+        return jsonify(_CRT_9AM_CACHE["payload"])
+    result = _crt_scan_cached(crt_strategy.analyze_universe_9am)
+    _CRT_9AM_CACHE["payload"] = result
+    _CRT_9AM_CACHE["ts"] = now
     return jsonify(result)
 
 

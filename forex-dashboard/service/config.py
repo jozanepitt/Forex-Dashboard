@@ -18,7 +18,7 @@ DISCORD_WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL", "")
 # Which trade signals may reach Discord at all (user decision 2026-10-21: too
 # many signals; only the starred TDI Cycle 123 M15 grade-A setups for now).
 # Comma-separated STRATEGY[:TIMEFRAME[:GRADE]] entries, '*' = any. Strategy
-# names: TDI123, TDI123_WATCH, BTMM, CRT5AM, ID50, ID50_WATCH, VWAP_MR,
+# names: TDI123, TDI123_WATCH, BTMM, CRT1AM, CRT5AM, CRT9AM, ID50, ID50_WATCH, VWAP_MR,
 # VWAP_MR_WATCH, HODLOB, BTMM_ANCHOR, EMA1350, VWAP_BOUNCE, ENGULF, SWEEP.
 # Each strategy's own *_ALERTS_ENABLED flag still applies on top. The service
 # STALLED health warning is not a trade signal and is always sent.
@@ -73,8 +73,16 @@ BTMM_ALERTS_ENABLED = os.environ.get("BTMM_ALERTS_ENABLED", "true").lower() in (
 # full (noisier) BTMM alert set back.
 BTMM_APLUS_ONLY = os.environ.get("BTMM_APLUS_ONLY", "true").lower() in ("1", "true", "yes")
 
-# 5AM CRT grade gate — NY Open kill-zone session. A + B (default false).
+# 1AM / 5AM / 9AM CRT Discord gates. Owner rule 2026-12-29: send Grade A,
+# and Grade B only when score >= CRT_B_MIN_SCORE (default 7; score 6 dropped).
+# GRADE_A_ONLY=true still restricts a session to Grade A only.
+CRT_1AM_ALERTS_ENABLED = os.environ.get("CRT_1AM_ALERTS_ENABLED", "true").lower() in ("1", "true", "yes")
+CRT_GRADE_A_ONLY = os.environ.get("CRT_GRADE_A_ONLY", "false").lower() in ("1", "true", "yes")
+CRT_5AM_ALERTS_ENABLED = os.environ.get("CRT_5AM_ALERTS_ENABLED", "true").lower() in ("1", "true", "yes")
 CRT_5AM_GRADE_A_ONLY = os.environ.get("CRT_5AM_GRADE_A_ONLY", "false").lower() in ("1", "true", "yes")
+CRT_9AM_ALERTS_ENABLED = os.environ.get("CRT_9AM_ALERTS_ENABLED", "true").lower() in ("1", "true", "yes")
+CRT_9AM_GRADE_A_ONLY = os.environ.get("CRT_9AM_GRADE_A_ONLY", "false").lower() in ("1", "true", "yes")
+CRT_B_MIN_SCORE = int(os.environ.get("CRT_B_MIN_SCORE", "7"))
 
 # TDI Cycle 123 — improvements-on-BTMM scanner (FSO_TDI + 123 Peak + divergence).
 # Grade gating same convention as CRT: default A + B both sent. Set "true" to

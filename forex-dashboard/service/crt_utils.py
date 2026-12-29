@@ -2,7 +2,7 @@
 
 Provides NY-aligned H4 bucket synthesis, ATR calculation, SMT divergence,
 DOL (Draw on Liquidity) detection, Order Block detection, and intraday profiles.
-Used by both 1AM and 5AM CRT strategies.
+Used by the 1AM, 5AM and 9AM CRT strategies.
 """
 from __future__ import annotations
 
@@ -34,6 +34,37 @@ def bucket_start_ny(dt_ny: datetime) -> datetime:
         h0 = ((h - 1) // 4) * 4 + 1
         start = dt_ny.replace(hour=h0, minute=0, second=0, microsecond=0)
     return start
+
+
+SAST = ZoneInfo("Africa/Johannesburg")
+NY_H4_OPEN_HOURS = (17, 21, 1, 5, 9, 13)
+
+
+def ny_h4_candle_bounds(day_ny: datetime, open_hour: int) -> dict:
+    """Exact start/end of one NY-aligned forex H4 candle.
+
+    `day_ny` is any datetime on the New York calendar day that *contains* the
+    candle open (for the 5PM/9PM candles that is the evening of `day_ny`; for
+    1AM/5AM/9AM/1PM it is the morning/afternoon of `day_ny`). Conversion uses
+    America/New_York (DST-aware) and Africa/Johannesburg (fixed UTC+2).
+    """
+    if open_hour not in NY_H4_OPEN_HOURS:
+        raise ValueError(f"open_hour must be one of {NY_H4_OPEN_HOURS}, got {open_hour}")
+    start = day_ny.astimezone(NY).replace(hour=open_hour, minute=0, second=0, microsecond=0)
+    end = start + timedelta(hours=4)
+    start_utc = start.astimezone(timezone.utc)
+    end_utc = end.astimezone(timezone.utc)
+    return {
+        "open_hour_ny": open_hour,
+        "start_ny": start,
+        "end_ny": end,
+        "start_utc": start_utc,
+        "end_utc": end_utc,
+        "start_sast": start.astimezone(SAST),
+        "end_sast": end.astimezone(SAST),
+        "start_utc_ts": int(start_utc.timestamp()),
+        "end_utc_ts": int(end_utc.timestamp()),
+    }
 
 
 def build_h4_buckets(m15_candles: list[dict]) -> dict[datetime, dict]:
@@ -534,6 +565,94 @@ def detect_intraday_profile_5am(
             return {"profile": "ny_reversal", "label": "NY Reversal", "direction": ny_dir}
 
     return {"profile": "pending", "label": "5AM formed, awaiting NY confirmation"}
+
+
+def detect_intraday_profile_9am(
+    buckets: dict[datetime, dict],
+    anchor_9am: datetime,
+    crt_range_high: Optional[float],
+    crt_range_low: Optional[float],
+) -> dict:
+    """9AM CRT intraday profile (CRTLAB 4H CRT + MADO 9AM CRT thread).
+
+    NY reversal — 1AM and 5AM expanded the same way, HTF draw is treated as
+    met when the 9AM candle sweeps the combined 1AM/5AM range and closes back
+    inside, reversing that expansion.
+
+    NY continuation — London (1AM) made the high or low of the day, 5AM
+    ranged inside that, and 9AM takes the 5AM high or low and continues.
+    """
+    b_1am = buckets.get(anchor_9am - timedelta(hours=8))
+    b_5am = buckets.get(anchor_9am - timedelta(hours=4))
+    b_9am = buckets.get(anchor_9am)
+
+    if not b_9am:
+        return {"profile": "unknown", "label": "Insufficient data"}
+
+    nine_dir = ("bullish" if b_9am["close"] > b_9am["open"]
+                else "bearish" if b_9am["close"] < b_9am["open"]
+                else "doji")
+    swept_high = crt_range_high is not None and b_9am["high"] > crt_range_high
+    swept_low = crt_range_low is not None and b_9am["low"] < crt_range_low
+    closed_inside = (
+        crt_range_low is not None and crt_range_high is not None
+        and crt_range_low <= b_9am["close"] <= crt_range_high
+    )
+
+    def _dir(b):
+        if not b:
+            return None
+        if b["close"] > b["open"]:
+            return "bullish"
+        if b["close"] < b["open"]:
+            return "bearish"
+        return "doji"
+
+    dir_1am = _dir(b_1am)
+    dir_5am = _dir(b_5am)
+
+    # NY reversal: 1AM and 5AM drove one way, 9AM sweeps the far side and closes back in.
+    if dir_1am and dir_5am and dir_1am == dir_5am and dir_1am != "doji" and closed_inside:
+        if dir_1am == "bullish" and swept_high and nine_dir == "bearish":
+            return {
+                "profile": "ny_reversal",
+                "label": "NY Reversal (1AM+5AM expanded up, 9AM sweeps high and reverses)",
+                "direction": "bearish",
+            }
+        if dir_1am == "bearish" and swept_low and nine_dir == "bullish":
+            return {
+                "profile": "ny_reversal",
+                "label": "NY Reversal (1AM+5AM expanded down, 9AM sweeps low and reverses)",
+                "direction": "bullish",
+            }
+
+    # NY continuation: 5AM ranged, 9AM takes 5AM high/low and continues London's direction.
+    if b_1am and b_5am:
+        five_ranged = (b_5am["high"] <= b_1am["high"] and b_5am["low"] >= b_1am["low"])
+        london_made_hod = b_1am["high"] >= b_5am["high"]
+        london_made_lod = b_1am["low"] <= b_5am["low"]
+        took_5am_high = b_9am["high"] > b_5am["high"]
+        took_5am_low = b_9am["low"] < b_5am["low"]
+        if five_ranged and london_made_lod and took_5am_low and nine_dir == "bullish":
+            return {
+                "profile": "ny_continuation",
+                "label": "NY Continuation (London low of day, 5AM ranged, 9AM takes 5AM low and continues)",
+                "direction": "bullish",
+            }
+        if five_ranged and london_made_hod and took_5am_high and nine_dir == "bearish":
+            return {
+                "profile": "ny_continuation",
+                "label": "NY Continuation (London high of day, 5AM ranged, 9AM takes 5AM high and continues)",
+                "direction": "bearish",
+            }
+
+    if nine_dir != "doji":
+        return {
+            "profile": "pending",
+            "label": f"9AM {nine_dir}, profile pending",
+            "direction": nine_dir,
+        }
+    return {"profile": "pending", "label": "9AM doji, profile pending"}
 
 
 # Backwards-compat alias — older callers (audit scripts) may still import this.
