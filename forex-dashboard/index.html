@@ -462,6 +462,9 @@ td.mono{font-family:var(--font-mono)}
 
 <div class="mode-tabs">
   <button class="mode-tab active" data-mode="indicator">📊 BTMM</button>
+  <button class="mode-tab" data-mode="crt">🕐 1AM CRT</button>
+  <button class="mode-tab" data-mode="crt_5am">🕔 5AM CRT</button>
+  <button class="mode-tab" data-mode="crt_9am">🕘 9AM CRT</button>
   <button class="mode-tab" data-mode="hodlob">🎯 HOD/LOB</button>
   <button class="mode-tab" data-mode="btmm_anchor">⚓ 12/21/22</button>
   <button class="mode-tab" data-mode="vwap_mr">📐 VWAP Mean Reversion</button>
@@ -796,6 +799,85 @@ td.mono{font-family:var(--font-mono)}
       <span style="margin-left:auto;font-size:.65rem;color:var(--text-muted)">Click any row for detailed chart & analysis</span>
     </div>
     <div class="last-updated" id="lastUpdated">Last updated: --</div>
+  </div>
+
+  <!-- ── 1AM / 5AM / 9AM CRT ─────────────────────────────────────────────── -->
+  <div class="table-container" id="crtContainer" style="display:none">
+    <div class="trend-controls">
+      <div class="trend-control-group" style="min-width:280px">
+        <label>NY 4H anchors (SAST, DST-aware)</label>
+        <div id="crtAnchorsLine" style="font-size:.78rem;color:var(--text-secondary);line-height:1.4">Loading anchors…</div>
+      </div>
+      <button class="trend-refresh-btn" id="crtRefreshBtn">Refresh Scanner</button>
+      <div class="trend-meta">1AM CRT (London) · range = 5PM + 9PM NY · key time 2–4 AM NY</div>
+    </div>
+    <div class="trend-summary" id="crtSummary">Click <b>Refresh Scanner</b> to compute.</div>
+    <table class="trend-table crt-table">
+      <thead>
+        <tr>
+          <th>Pair</th><th>DOL</th><th>CRT Range</th><th>1AM Candle</th><th>Profile</th>
+          <th>OHLC</th><th>SMT</th><th>Setup</th><th>Entry</th><th>Key Time (SAST)</th><th>Grade</th>
+        </tr>
+      </thead>
+      <tbody id="crtTableBody"><tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:24px">Click <b>Refresh Scanner</b> to compute.</td></tr></tbody>
+    </table>
+    <div class="trend-footer">
+      <b>1AM CRT (London):</b> 5PM and 9PM NY H4 candles form the range. The 1AM candle sweeps one side and closes back inside.
+      Buy below the 1AM open after a low sweep; sell above the 1AM open after a high sweep.
+      Times on this tab come from the backend America/New_York conversion (SAST = UTC+2). December: 1AM NY = 08:00 SAST. US summer: 07:00 SAST.
+    </div>
+  </div>
+
+  <div class="table-container" id="crt5amContainer" style="display:none">
+    <div class="trend-controls">
+      <div class="trend-control-group" style="min-width:280px">
+        <label>NY 4H anchors (SAST, DST-aware)</label>
+        <div id="crt5amAnchorsLine" style="font-size:.78rem;color:var(--text-secondary);line-height:1.4">Loading anchors…</div>
+      </div>
+      <button class="trend-refresh-btn" id="crt5amRefreshBtn">Refresh Scanner</button>
+      <div class="trend-meta">5AM CRT (NY Open) · range = 5PM + 9PM + 1AM · key time 6:00–8:30 AM NY</div>
+    </div>
+    <div class="trend-summary" id="crt5amSummary">Click <b>Refresh Scanner</b> to compute.</div>
+    <table class="trend-table crt-table">
+      <thead>
+        <tr>
+          <th>Pair</th><th>DOL</th><th>CRT Range</th><th>5AM Candle</th><th>Profile</th>
+          <th>OHLC</th><th>SMT</th><th>Setup</th><th>Entry</th><th>Key Time (SAST)</th><th>Grade</th>
+        </tr>
+      </thead>
+      <tbody id="crt5amTableBody"><tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:24px">Click <b>Refresh Scanner</b> to compute.</td></tr></tbody>
+    </table>
+    <div class="trend-footer">
+      <b>5AM CRT (NY Open):</b> 5PM, 9PM and 1AM NY H4 candles form the range. The 5AM candle sweeps one side and closes back inside.
+      December: 5AM NY candle = 12:00–16:00 SAST. US summer: 11:00–15:00 SAST.
+    </div>
+  </div>
+
+  <div class="table-container" id="crt9amContainer" style="display:none">
+    <div class="trend-controls">
+      <div class="trend-control-group" style="min-width:280px">
+        <label>NY 4H anchors (SAST, DST-aware)</label>
+        <div id="crt9amAnchorsLine" style="font-size:.78rem;color:var(--text-secondary);line-height:1.4">Loading anchors…</div>
+      </div>
+      <button class="trend-refresh-btn" id="crt9amRefreshBtn">Refresh Scanner</button>
+      <div class="trend-meta">9AM CRT (NY PM) · range = 1AM + 5AM · key time 9:00–10:00 and 10:30–11:00 AM NY</div>
+    </div>
+    <div class="trend-summary" id="crt9amSummary">Click <b>Refresh Scanner</b> to compute.</div>
+    <table class="trend-table crt-table">
+      <thead>
+        <tr>
+          <th>Pair</th><th>DOL</th><th>CRT Range</th><th>9AM Candle</th><th>Profile</th>
+          <th>OHLC</th><th>SMT</th><th>Setup</th><th>Entry</th><th>Key Time (SAST)</th><th>Grade</th>
+        </tr>
+      </thead>
+      <tbody id="crt9amTableBody"><tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:24px">Click <b>Refresh Scanner</b> to compute.</td></tr></tbody>
+    </table>
+    <div class="trend-footer">
+      <b>9AM CRT (NY PM):</b> 1AM and/or 5AM NY H4 candles form the range. The 9AM candle sweeps one side and closes back inside.
+      Buy below the 9AM open after a low sweep; sell above the 9AM open after a high sweep. Target the opposite side of the range.
+      December (EST): 9AM candle = <b>16:00–20:00 SAST</b> (14:00–18:00 UTC). Key windows 16:00–17:00 and 17:30–18:00 SAST.
+      US summer (EDT): 9AM candle = <b>15:00–19:00 SAST</b>. Discord posts Grade A, and Grade B only when score ≥ 7.
+    </div>
   </div>
 
   <!-- ── BTMM 12/21/22 anchors (watchlist, not a signal) ──────────────────── -->
@@ -5537,7 +5619,7 @@ document.querySelectorAll('.mode-tab').forEach(btn => {
   btn.addEventListener('click', () => {
     const mode = btn.dataset.mode;
     const isOverlay = mode === 'journal' || mode === 'backtest';
-    const isScanner = mode === 'vwap_mr' || mode === 'engulfing' || mode === 'tdi123' || mode === 'hodlob' || mode === 'btmm_anchor' || mode === 'id50' || mode === 'vwap_bounce' || mode === 'sweep';
+    const isScanner = mode === 'vwap_mr' || mode === 'engulfing' || mode === 'tdi123' || mode === 'hodlob' || mode === 'btmm_anchor' || mode === 'id50' || mode === 'vwap_bounce' || mode === 'sweep' || mode === 'crt' || mode === 'crt_5am' || mode === 'crt_9am';
 
     document.querySelectorAll('.mode-tab').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
@@ -5570,6 +5652,9 @@ document.querySelectorAll('.mode-tab').forEach(btn => {
     const engulfingContainer = document.getElementById('engulfingContainer');
     const tdi123Container  = document.getElementById('tdi123Container');
     const id50Container    = document.getElementById('id50Container');
+    const crtContainer = document.getElementById('crtContainer');
+    const crt5amContainer = document.getElementById('crt5amContainer');
+    const crt9amContainer = document.getElementById('crt9amContainer');
     const hodlobContainer = document.getElementById('hodlobContainer');
     const btmmAnchorContainer = document.getElementById('btmmAnchorContainer');
     const vwapBounceContainer = document.getElementById('vwapBounceContainer');
@@ -5579,6 +5664,9 @@ document.querySelectorAll('.mode-tab').forEach(btn => {
     if (engulfingContainer) engulfingContainer.style.display = (mode === 'engulfing') ? 'block' : 'none';
     if (tdi123Container)  tdi123Container.style.display  = (mode === 'tdi123')    ? 'block' : 'none';
     if (id50Container)    id50Container.style.display    = (mode === 'id50')      ? 'block' : 'none';
+    if (crtContainer) crtContainer.style.display = (mode === 'crt') ? 'block' : 'none';
+    if (crt5amContainer) crt5amContainer.style.display = (mode === 'crt_5am') ? 'block' : 'none';
+    if (crt9amContainer) crt9amContainer.style.display = (mode === 'crt_9am') ? 'block' : 'none';
     if (hodlobContainer) hodlobContainer.style.display = (mode === 'hodlob') ? 'block' : 'none';
     if (btmmAnchorContainer) btmmAnchorContainer.style.display = (mode === 'btmm_anchor') ? 'block' : 'none';
     const sweepContainer = document.getElementById('sweepContainer');
@@ -5591,6 +5679,9 @@ document.querySelectorAll('.mode-tab').forEach(btn => {
     if (mode === 'engulfing') loadEngulfing();
     if (mode === 'tdi123')    loadTdi123();
     if (mode === 'id50')      loadId50();
+    if (mode === 'crt')       loadCrt();
+    if (mode === 'crt_5am')   loadCrt5am();
+    if (mode === 'crt_9am')   loadCrt9am();
     if (mode === 'hodlob')    loadHodlob();
     if (mode === 'btmm_anchor') loadBtmmAnchor();
     if (mode === 'vwap_bounce') loadVwapBounce();
@@ -6244,6 +6335,126 @@ function _crtGradeCell(g) {
   const weight = (g === 'A' || g === 'B') ? 700 : 500;
   return `<span style="color:${c};font-weight:${weight}">${g}</span>`;
 }
+
+function _crtSmtCell(s) {
+  if (s === 'BULLISH-DIVERGENCE') return '<span style="color:var(--green);font-weight:600">↑ BULL</span>';
+  if (s === 'BEARISH-DIVERGENCE') return '<span style="color:var(--red);font-weight:600">↓ BEAR</span>';
+  if (s === 'BULLISH-DIVERGENCE-PARTNER') return '<span style="color:var(--cyan)" title="Partner pair shows the bullish divergence">↑ partner</span>';
+  if (s === 'BEARISH-DIVERGENCE-PARTNER') return '<span style="color:var(--cyan)" title="Partner pair shows the bearish divergence">↓ partner</span>';
+  return '<span style="color:var(--text-muted)">—</span>';
+}
+
+function _crtKeyTimeCell(p) {
+  const colorByStatus = {
+    'ACTIVE': 'var(--green)', 'WAITING': 'var(--yellow)',
+    'PRE-1AM': 'var(--text-muted)', 'LATE': 'var(--yellow)', 'MISSED': 'var(--text-muted)'
+  };
+  const c = colorByStatus[p.key_time_status] || 'var(--text-muted)';
+  return `<span style="color:${c};font-weight:600">${p.key_time_status || '—'}</span><br><span style="font-size:.7rem;color:var(--text-muted)">${p.key_time_window_sast || ''}</span>`;
+}
+
+function _crtAnchorsLine(data, keys) {
+  const sast = data.anchors_sast || {};
+  return keys.map(([k, label]) => `${label} → <b>${sast[k] || '—'} SAST</b>`).join(' · ');
+}
+
+function _renderCrtRows(data, opts) {
+  return (data.pairs || []).map(p => {
+    const sym = p.symbol;
+    const hi = p[opts.highKey], lo = p[opts.lowKey];
+    const crtRange = (hi != null && lo != null)
+      ? `${_crtFmtPrice(hi, sym)}<br><span style="color:var(--text-muted)">${_crtFmtPrice(lo, sym)}</span>`
+      : '—';
+    const c = p[opts.candleKey];
+    const candleCell = c
+      ? `<span style="color:${c.direction === 'bullish' ? 'var(--green)' : c.direction === 'bearish' ? 'var(--red)' : 'var(--text-muted)'}">${_crtFmtPrice(c.open, sym)} → ${_crtFmtPrice(c.close, sym)}</span><br><span style="font-size:.7rem;color:var(--text-muted)">${c.type || ''}</span>`
+      : '<span style="color:var(--text-muted)">—</span>';
+    const dolColor = p.dol_bias === 'BULLISH' ? 'var(--green)' : p.dol_bias === 'BEARISH' ? 'var(--red)' : 'var(--text-muted)';
+    const entryCell = p.entry_zone
+      ? `<span style="font-size:.78rem">${p.entry_zone.side === 'above_open' ? 'Sell ≥' : 'Buy ≤'} ${_crtFmtPrice(p.entry_zone.level, sym)}</span>`
+      : '<span style="color:var(--text-muted)">—</span>';
+    const rowStyle = p.grade === 'A' ? 'background:rgba(34,197,94,.06)' : '';
+    const staleBadge = (p.session_is_live === false)
+      ? ` <span style="font-size:.6rem;background:var(--yellow);color:#0a0a0a;padding:1px 4px;border-radius:3px;vertical-align:middle" title="No live ${opts.sessionLabel} data yet">HISTORICAL</span>`
+      : '';
+    const provBadge = p.provisional
+      ? ` <span style="font-size:.6rem;background:rgba(251,191,36,.2);border:1px solid rgba(251,191,36,.5);color:var(--yellow);padding:1px 4px;border-radius:3px;vertical-align:middle" title="${opts.sessionLabel} candle still forming, ${p.m15_count || '?'}/16 M15 bars">${opts.sessionLabel} candle still forming, ${p.m15_count || '?'}/16 M15 bars</span>`
+      : '';
+    return `<tr style="${rowStyle}" title="${(p.notes || '').replace(/"/g,'&quot;')}">
+      <td><b>${sym}</b>${staleBadge}</td>
+      <td><span style="color:${dolColor};font-weight:600">${p.dol_bias || '—'}</span></td>
+      <td style="font-size:.78rem">${crtRange}</td>
+      <td>${candleCell}</td>
+      <td><span style="font-weight:600">${p.profile_type || '—'}</span><br><span style="font-size:.7rem;color:var(--text-muted)">${p.profile_label || ''}</span></td>
+      <td><span style="font-weight:600">${p.ohlc_pattern || '—'}</span>${provBadge}</td>
+      <td>${_crtSmtCell(p.smt)}</td>
+      <td>${_crtSetupCell(p)}</td>
+      <td>${entryCell}</td>
+      <td>${_crtKeyTimeCell(p)}</td>
+      <td>${_crtGradeCell(p.grade)} <span style="font-size:.7rem;color:var(--text-muted)">(${p.score}/12)</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function _crtSummaryHtml(data) {
+  return `
+    <span style="color:var(--green);font-weight:600">${data.buys || 0} BUY</span> ·
+    <span style="color:var(--red);font-weight:600">${data.sells || 0} SELL</span> ·
+    <span style="color:var(--green);font-weight:600">${data.grade_a || 0} grade A</span> ·
+    <span style="color:var(--cyan);font-weight:600">${data.grade_b || 0} grade B</span>
+    <span style="font-size:.75rem;color:var(--text-muted)"> · NY ${data.now_ny || ''}</span>`;
+}
+
+async function _loadCrtTab(path, ids, render) {
+  const tbody = document.getElementById(ids.body);
+  const summary = document.getElementById(ids.summary);
+  const btn = document.getElementById(ids.btn);
+  if (btn) btn.disabled = true;
+  summary.textContent = 'Reading cached M15 candles, building NY-aligned H4 buckets…';
+  tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:24px">Loading…</td></tr>';
+  const baseUrl = (typeof API_CONFIG !== 'undefined' && API_CONFIG.baseUrl) ? API_CONFIG.baseUrl : 'http://127.0.0.1:3002';
+  try {
+    const resp = await fetch(`${baseUrl}${path}`);
+    if (!resp.ok) throw new Error(`Service returned ${resp.status}`);
+    render(await resp.json());
+  } catch (err) {
+    summary.innerHTML = `<span style="color:var(--red)">Failed to load CRT scanner: ${err.message}</span>`;
+    tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;color:var(--red);padding:24px">Service unreachable. Is the Flask service running on port 3002?</td></tr>';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function loadCrt() {
+  await _loadCrtTab('/crt', {body:'crtTableBody', summary:'crtSummary', btn:'crtRefreshBtn'}, (data) => {
+    const el = document.getElementById('crtAnchorsLine');
+    if (el) el.innerHTML = _crtAnchorsLine(data, [['cbdr','5PM'],['asia','9PM'],['crt_1am','1AM CRT']]);
+    document.getElementById('crtTableBody').innerHTML = _renderCrtRows(data, {highKey:'crt_high', lowKey:'crt_low', candleKey:'candle_1am', sessionLabel:'1AM'}) || '<tr><td colspan="11">No data.</td></tr>';
+    document.getElementById('crtSummary').innerHTML = _crtSummaryHtml(data);
+  });
+}
+
+async function loadCrt5am() {
+  await _loadCrtTab('/crt-5am', {body:'crt5amTableBody', summary:'crt5amSummary', btn:'crt5amRefreshBtn'}, (data) => {
+    const el = document.getElementById('crt5amAnchorsLine');
+    if (el) el.innerHTML = _crtAnchorsLine(data, [['cbdr','5PM'],['asia','9PM'],['crt_1am','1AM'],['crt_5am','5AM CRT']]);
+    document.getElementById('crt5amTableBody').innerHTML = _renderCrtRows(data, {highKey:'crt_range_high', lowKey:'crt_range_low', candleKey:'candle_5am', sessionLabel:'5AM'}) || '<tr><td colspan="11">No data.</td></tr>';
+    document.getElementById('crt5amSummary').innerHTML = _crtSummaryHtml(data);
+  });
+}
+
+async function loadCrt9am() {
+  await _loadCrtTab('/crt-9am', {body:'crt9amTableBody', summary:'crt9amSummary', btn:'crt9amRefreshBtn'}, (data) => {
+    const el = document.getElementById('crt9amAnchorsLine');
+    if (el) el.innerHTML = _crtAnchorsLine(data, [['crt_1am','1AM'],['crt_5am','5AM'],['crt_9am','9AM CRT']]);
+    document.getElementById('crt9amTableBody').innerHTML = _renderCrtRows(data, {highKey:'crt_range_high', lowKey:'crt_range_low', candleKey:'candle_9am', sessionLabel:'9AM'}) || '<tr><td colspan="11">No data.</td></tr>';
+    document.getElementById('crt9amSummary').innerHTML = _crtSummaryHtml(data);
+  });
+}
+
+document.getElementById('crtRefreshBtn')?.addEventListener('click', loadCrt);
+document.getElementById('crt5amRefreshBtn')?.addEventListener('click', loadCrt5am);
+document.getElementById('crt9amRefreshBtn')?.addEventListener('click', loadCrt9am);
 
 // ═════════════════════════════════════════════════════════════════════════════
 // HOD/LOB + LOD/HOB — recent graded setups
@@ -6966,6 +7177,9 @@ if (id50Btn) id50Btn.addEventListener('click', loadId50);
       hodlob: typeof loadHodlob === 'function' ? loadHodlob : null,
       btmm_anchor: typeof loadBtmmAnchor === 'function' ? loadBtmmAnchor : null,
       sweep: typeof loadSweep === 'function' ? loadSweep : null,
+      crt: typeof loadCrt === 'function' ? loadCrt : null,
+      crt_5am: typeof loadCrt5am === 'function' ? loadCrt5am : null,
+      crt_9am: typeof loadCrt9am === 'function' ? loadCrt9am : null,
     };
     const loader = (typeof currentMode !== 'undefined') ? scannerLoaders[currentMode] : null;
     if (loader) loader();

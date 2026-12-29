@@ -27,7 +27,7 @@ def test_allowlist_matching(production):
     assert not alerts._signal_allowed("TDI123", "M15", "B")
     assert not alerts._signal_allowed("TDI123", "H1", "A")
     assert not alerts._signal_allowed("TDI123_WATCH", "M15", "A")
-    for s in ("BTMM", "CRT5AM", "ID50", "VWAP_MR", "HODLOB", "BTMM_ANCHOR", "EMA1350", "VWAP_BOUNCE", "ENGULF", "SWEEP"):
+    for s in ("BTMM", "CRT1AM", "CRT5AM", "CRT9AM", "ID50", "VWAP_MR", "HODLOB", "BTMM_ANCHOR", "EMA1350", "VWAP_BOUNCE", "ENGULF", "SWEEP"):
         assert not alerts._signal_allowed(s, "M15", "A"), s
 
 

@@ -302,11 +302,23 @@ def _refresh_all_inner():
         except Exception as e:
             log.warning("alerts failed: %s", e)
 
+    # Run 1AM CRT scanner + Discord alerts (London)
+    try:
+        _run_crt_alerts()
+    except Exception as e:
+        log.warning("CRT-1AM alerts failed: %s", e)
+
     # Run 5AM CRT scanner + Discord alerts (NY Open kill zone)
     try:
         _run_crt_5am_alerts()
     except Exception as e:
         log.warning("CRT-5AM alerts failed: %s", e)
+
+    # Run 9AM CRT scanner + Discord alerts (NY PM)
+    try:
+        _run_crt_9am_alerts()
+    except Exception as e:
+        log.warning("CRT-9AM alerts failed: %s", e)
 
     # Run TDI Cycle 123 scanner (improvements-on-BTMM) + Discord alerts
     try:
@@ -414,6 +426,36 @@ def _run_alerts():
             log.debug("alert eval failed for %s: %s", sym, e)
 
 
+def _run_crt_alerts():
+    """Run the 1AM CRT scanner and fire Discord alerts for qualifying grades.
+
+    Restored so the 9AM CRT can sit next to the 1AM (London) session the
+    owner is already running. Same M15 cache, live-data gate and Discord
+    filter as 5AM.
+    """
+    import cache
+    import crt_strategy
+    from config import CRT_1AM_ALERTS_ENABLED
+
+    if not CRT_1AM_ALERTS_ENABLED:
+        return
+
+    candles_by_pair: dict[str, dict] = {}
+    for sym in crt_strategy.CRT_UNIVERSE:
+        candles_by_pair[sym] = {
+            "m15": cache.read_candles(sym, "15min", limit=400),
+        }
+    live = _live_symbols("CRT-1AM", candles_by_pair, [("m15", "15min")])
+    result = crt_strategy.analyze_universe(candles_by_pair)
+    for row in result.get("pairs", []):
+        if row.get("symbol") not in live:
+            continue
+        try:
+            alerts.alert_crt_setup(row["symbol"], row)
+        except Exception as e:
+            log.debug("CRT-1AM alert eval failed for %s: %s", row.get("symbol"), e)
+
+
 def _run_crt_5am_alerts():
     """Run the 5AM CRT scanner and fire Discord alerts for Grade A setups.
 
@@ -423,6 +465,10 @@ def _run_crt_5am_alerts():
     """
     import cache
     import crt_strategy
+    from config import CRT_5AM_ALERTS_ENABLED
+
+    if not CRT_5AM_ALERTS_ENABLED:
+        return
 
     candles_by_pair: dict[str, dict] = {}
     for sym in crt_strategy.CRT_UNIVERSE:
@@ -438,6 +484,35 @@ def _run_crt_5am_alerts():
             alerts.alert_crt_5am_setup(row["symbol"], row)
         except Exception as e:
             log.debug("CRT-5AM alert eval failed for %s: %s", row.get("symbol"), e)
+
+
+def _run_crt_9am_alerts():
+    """Run the 9AM CRT scanner and fire Discord alerts for qualifying grades.
+
+    Key windows (NY): 09:00-10:00 and 10:30-11:00. Same M15 cache and
+    live-data / staleness gate as 1AM and 5AM.
+    """
+    import cache
+    import crt_strategy
+    from config import CRT_9AM_ALERTS_ENABLED
+
+    if not CRT_9AM_ALERTS_ENABLED:
+        return
+
+    candles_by_pair: dict[str, dict] = {}
+    for sym in crt_strategy.CRT_UNIVERSE:
+        candles_by_pair[sym] = {
+            "m15": cache.read_candles(sym, "15min", limit=400),
+        }
+    live = _live_symbols("CRT-9AM", candles_by_pair, [("m15", "15min")])
+    result = crt_strategy.analyze_universe_9am(candles_by_pair)
+    for row in result.get("pairs", []):
+        if row.get("symbol") not in live:
+            continue
+        try:
+            alerts.alert_crt_9am_setup(row["symbol"], row)
+        except Exception as e:
+            log.debug("CRT-9AM alert eval failed for %s: %s", row.get("symbol"), e)
 
 
 def _run_vwap_mr_alerts():

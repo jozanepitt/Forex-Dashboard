@@ -87,7 +87,8 @@ def main() -> int:
         check("Discord webhook valid", False, str(e))
 
     # 4. Dashboard endpoints return data
-    for ep in ("/engulfing", "/id50", "/hodlob", "/btmm-anchor", "/tdi123", "/vwap-mr"):
+    for ep in ("/engulfing", "/id50", "/hodlob", "/btmm-anchor", "/tdi123", "/vwap-mr",
+               "/crt", "/crt-5am", "/crt-9am"):
         try:
             st, body = _get(ep, timeout=180)
             n = len(body.get("pairs", []))

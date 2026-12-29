@@ -12,7 +12,10 @@ import requests
 import instruments
 from config import (
     DISCORD_WEBHOOK_URL, DISCORD_SIGNALS, BTMM_APLUS_ONLY,
-    CRT_5AM_GRADE_A_ONLY, TDI123_ALERTS_ENABLED, TDI123_GRADE_A_ONLY,
+    CRT_1AM_ALERTS_ENABLED, CRT_GRADE_A_ONLY,
+    CRT_5AM_ALERTS_ENABLED, CRT_5AM_GRADE_A_ONLY,
+    CRT_9AM_ALERTS_ENABLED, CRT_9AM_GRADE_A_ONLY, CRT_B_MIN_SCORE,
+    TDI123_ALERTS_ENABLED, TDI123_GRADE_A_ONLY,
     TDI123_SESSION_FILTER, TDI123_ADR_FILTER,
     TDI123_NEWS_FILTER, TDI123_NEWS_WINDOW_MIN, TDI123_JOURNAL_ENABLED,
     TDI123_WATCH_ALERTS_ENABLED, TDI123_EXCLUDED_CLASSES,
@@ -493,15 +496,144 @@ def _build_crt_trade_plan(pair: str, row: dict, setup: str, candle_key: str) -> 
             "rr1": 2.0, "rr2": 3.0, "ob_used": entry_ob is not None}
 
 
+def _crt_discord_grade_ok(grade: Optional[str], score, a_only: bool) -> bool:
+    """Owner rule 2026-12-29: Grade A always; Grade B only when score >= 7."""
+    if grade == "A":
+        return True
+    if a_only:
+        return False
+    try:
+        score_n = int(score or 0)
+    except (TypeError, ValueError):
+        score_n = 0
+    return grade == "B" and score_n >= CRT_B_MIN_SCORE
+
+
+def _crt_forming_suffix(row: dict, candle_label: str) -> str:
+    if not row.get("provisional"):
+        return ""
+    n = row.get("m15_count", 0)
+    return f" ({candle_label} candle still forming, {n}/16 M15 bars)"
+
+
+def alert_crt_setup(pair: str, row: dict):
+    """Fire when a 1AM CRT scanner row reaches the Discord grade gate.
+
+    Restored on this branch so 9AM CRT can sit next to the 1AM (London) and
+    5AM (NY Open) alerts the owner is already running. Grade A, and Grade B
+    only when score >= CRT_B_MIN_SCORE. Throttled per session.
+    """
+    if not CRT_1AM_ALERTS_ENABLED:
+        return
+    if not _signal_allowed("CRT1AM", row.get("timeframe"), row.get("grade")):
+        return
+    setup = row.get("setup")
+    grade = row.get("grade")
+    kt = row.get("key_time_status")
+    is_live = row.get("session_is_live", True)
+    session = row.get("session_1am_sast", "")
+    if setup not in ("BUY", "SELL"):
+        return
+    if not _crt_discord_grade_ok(grade, row.get("score"), CRT_GRADE_A_ONLY):
+        if grade == "B":
+            log.debug("CRT-1AM SUPPRESSED %s: Grade B score %s (need A or B>=%s)",
+                      pair, row.get("score"), CRT_B_MIN_SCORE)
+        return
+    if kt not in ("WAITING", "ACTIVE"):
+        return
+    if not is_live:
+        return
+
+    rule = f"crt1am_{setup.lower()}_{session.replace(' ', '_').replace(':', '')}"
+    if _is_throttled(pair, rule):
+        return
+
+    arrow = "📈" if setup == "BUY" else "📉"
+    grade_badge = "⭐ " if grade == "A" else ""
+    colour = 0xFFD700 if grade == "A" else (_COLOURS["strong_buy"] if setup == "BUY" else _COLOURS["strong_sell"])
+    entry_zone = row.get("entry_zone") or {}
+    entry_side = entry_zone.get("side", "")
+    entry_level = entry_zone.get("level")
+    entry_str = (
+        f"{'Sell ≥' if entry_side == 'above_open' else 'Buy ≤' if entry_side == 'below_open' else '—'} "
+        f"`{_fmt_price(entry_level)}`" if entry_level is not None else "—"
+    )
+
+    c1 = row.get("candle_1am") or {}
+    crt_hi, crt_lo = row.get("crt_high"), row.get("crt_low")
+    crt_str = f"`{_fmt_price(crt_hi)}` / `{_fmt_price(crt_lo)}`" if (crt_hi and crt_lo) else "—"
+    c1_open, c1_close = c1.get("open"), c1.get("close")
+    c1_str = (
+        f"O `{_fmt_price(c1_open)}` → C `{_fmt_price(c1_close)}` ({c1.get('type', '?')})"
+        if c1_open is not None and c1_close is not None else "—"
+    )
+
+    smt_raw = row.get("smt", "NONE")
+    smt_label = {
+        "BULLISH-DIVERGENCE":         "🟢 Bullish divergence",
+        "BEARISH-DIVERGENCE":         "🔴 Bearish divergence",
+        "BULLISH-DIVERGENCE-PARTNER": "🟡 Partner bullish div",
+        "BEARISH-DIVERGENCE-PARTNER": "🟡 Partner bearish div",
+        "NONE":                       "—",
+    }.get(smt_raw, smt_raw)
+
+    plan = _build_crt_trade_plan(pair, row, setup, candle_key="candle_1am")
+    if plan:
+        plan_str = (
+            f"Entry `{_fmt_price(plan['entry'])}` · SL `{_fmt_price(plan['sl'])}`\n"
+            f"TP1 `{_fmt_price(plan['tp1'])}` (1:{plan['rr1']:.0f}) · "
+            f"TP2 `{_fmt_price(plan['tp2'])}` (1:{plan['rr2']:.0f})"
+        )
+        plan_source = "M15 OB" if plan["ob_used"] else "1AM open"
+    else:
+        plan_str = "—"
+        plan_source = "—"
+
+    intra = row.get("intraday_profile") or {}
+    intra_str = intra.get("label", "—") if isinstance(intra, dict) else "—"
+
+    fields = [
+        {"name": "Setup",        "value": f"**{setup}**",                                            "inline": True},
+        {"name": "Grade",        "value": f"{grade_badge}**{grade} ({row.get('score', 0)}/12)**",    "inline": True},
+        {"name": "Key Time",     "value": f"**{kt}** · {row.get('key_time_window_sast', '')}",       "inline": True},
+        {"name": "Trade Plan",   "value": plan_str,                                                   "inline": False},
+        {"name": "Entry Source", "value": plan_source,                                                "inline": True},
+        {"name": "Entry Zone",   "value": entry_str,                                                  "inline": True},
+        {"name": "1AM Candle",   "value": c1_str,                                                     "inline": True},
+        {"name": "CRT H/L",      "value": crt_str,                                                    "inline": True},
+        {"name": "Market Profile","value": f"{row.get('profile_type', '?')} — {row.get('profile_label', '')}", "inline": False},
+        {"name": "Intraday",     "value": intra_str,                                                  "inline": True},
+        {"name": "DOL Bias",     "value": row.get("dol_bias", "?") or "—",                           "inline": True},
+        {"name": "SMT",          "value": smt_label,                                                  "inline": True},
+        {"name": "OHLC Pattern", "value": row.get("ohlc_pattern", "?"),                               "inline": True},
+    ]
+
+    prov_suffix = _crt_forming_suffix(row, "1AM")
+    embed = {
+        "title":       f"{arrow} {grade_badge}{pair} — 1AM CRT (London) {setup}{prov_suffix}",
+        "description": row.get("notes") or "1AM CRT scanner confluence reached A/B grade.",
+        "color":       colour,
+        "fields":      fields,
+        "footer":      {"text": f"1AM CRT · session {session} SAST · {_now_utc_str()} ({_now_sast_str()} SAST)"},
+    }
+    if _post_discord(embed):
+        _mark_sent(pair, rule)
+        log.info("CRT-1AM alert sent: %s %s grade=%s kt=%s session=%s",
+                 pair, setup, grade, kt, session)
+
+
 def alert_crt_5am_setup(pair: str, row: dict):
-    """Fire when a 5AM CRT scanner row reaches Grade A in the NY Open kill zone.
+    """Fire when a 5AM CRT scanner row reaches the Discord grade gate.
 
     `row` is one element from crt_strategy.analyze_universe_5am()['pairs'].
-    Grade A only by default (CRT_5AM_GRADE_A_ONLY=true). Throttled per session.
+    Grade A, and Grade B only when score >= CRT_B_MIN_SCORE, unless
+    CRT_5AM_GRADE_A_ONLY=true. Throttled per session.
     Key window: 06:00-08:30 NY (not 09:00-11:00, which this docstring used to
     wrongly claim). SAST shifts with US DST — row['key_time_window_sast'] is
     the live, DST-aware conversion actually shown in the Discord alert.
     """
+    if not CRT_5AM_ALERTS_ENABLED:
+        return
     if not _signal_allowed("CRT5AM", row.get("timeframe"), row.get("grade")):   # DISCORD_SIGNALS allowlist
         return
     setup   = row.get("setup")
@@ -511,10 +643,10 @@ def alert_crt_5am_setup(pair: str, row: dict):
     session = row.get("session_5am_sast", "")
     if setup not in ("BUY", "SELL"):
         return
-    allowed_grades = ("A",) if CRT_5AM_GRADE_A_ONLY else ("A", "B")
-    if grade not in allowed_grades:
+    if not _crt_discord_grade_ok(grade, row.get("score"), CRT_5AM_GRADE_A_ONLY):
         if grade == "B":
-            log.debug("CRT-5AM SUPPRESSED %s: Grade B (A-only mode)", pair)
+            log.debug("CRT-5AM SUPPRESSED %s: Grade B score %s (need A or B>=%s)",
+                      pair, row.get("score"), CRT_B_MIN_SCORE)
         return
     if kt not in ("WAITING", "ACTIVE"):
         return
@@ -608,6 +740,114 @@ def alert_crt_5am_setup(pair: str, row: dict):
     if _post_discord(embed):
         _mark_sent(pair, rule)
         log.info("CRT-5AM alert sent: %s %s grade=%s kt=%s session=%s",
+                 pair, setup, grade, kt, session)
+
+
+def alert_crt_9am_setup(pair: str, row: dict):
+    """Fire when a 9AM CRT scanner row reaches the Discord grade gate.
+
+    Same card layout as 5AM CRT. Grade A, and Grade B only when score >=
+    CRT_B_MIN_SCORE, unless CRT_9AM_GRADE_A_ONLY=true. Throttled per session.
+    Key windows: 09:00-10:00 and 10:30-11:00 NY.
+    """
+    if not CRT_9AM_ALERTS_ENABLED:
+        return
+    if not _signal_allowed("CRT9AM", row.get("timeframe"), row.get("grade")):
+        return
+    setup = row.get("setup")
+    grade = row.get("grade")
+    kt = row.get("key_time_status")
+    is_live = row.get("session_is_live", True)
+    session = row.get("session_9am_sast", "")
+    if setup not in ("BUY", "SELL"):
+        return
+    if not _crt_discord_grade_ok(grade, row.get("score"), CRT_9AM_GRADE_A_ONLY):
+        if grade == "B":
+            log.debug("CRT-9AM SUPPRESSED %s: Grade B score %s (need A or B>=%s)",
+                      pair, row.get("score"), CRT_B_MIN_SCORE)
+        return
+    if kt not in ("WAITING", "ACTIVE"):
+        return
+    if not is_live:
+        return
+
+    rule = f"crt9am_{setup.lower()}_{session.replace(' ', '_').replace(':', '')}"
+    if _is_throttled(pair, rule):
+        return
+
+    arrow = "📈" if setup == "BUY" else "📉"
+    grade_badge = "⭐ " if grade == "A" else ""
+    colour = 0xFFD700 if grade == "A" else (_COLOURS["strong_buy"] if setup == "BUY" else _COLOURS["strong_sell"])
+    entry_zone = row.get("entry_zone") or {}
+    entry_side = entry_zone.get("side", "")
+    entry_level = entry_zone.get("level")
+    entry_str = (
+        f"{'Sell ≥' if entry_side == 'above_open' else 'Buy ≤' if entry_side == 'below_open' else '—'} "
+        f"`{_fmt_price(entry_level)}`" if entry_level is not None else "—"
+    )
+
+    c9 = row.get("candle_9am") or {}
+    crt_hi, crt_lo = row.get("crt_range_high"), row.get("crt_range_low")
+    crt_str = f"`{_fmt_price(crt_hi)}` / `{_fmt_price(crt_lo)}`" if (crt_hi and crt_lo) else "—"
+    c9_open, c9_close = c9.get("open"), c9.get("close")
+    c9_str = (
+        f"O `{_fmt_price(c9_open)}` → C `{_fmt_price(c9_close)}` ({c9.get('type', '?')})"
+        if c9_open is not None and c9_close is not None else "—"
+    )
+
+    smt_raw = row.get("smt", "NONE")
+    smt_label = {
+        "BULLISH-DIVERGENCE":         "🟢 Bullish divergence",
+        "BEARISH-DIVERGENCE":         "🔴 Bearish divergence",
+        "BULLISH-DIVERGENCE-PARTNER": "🟡 Partner bullish div",
+        "BEARISH-DIVERGENCE-PARTNER": "🟡 Partner bearish div",
+        "NONE":                       "—",
+    }.get(smt_raw, smt_raw)
+
+    plan = _build_crt_trade_plan(pair, row, setup, candle_key="candle_9am")
+    if plan:
+        plan_str = (
+            f"Entry `{_fmt_price(plan['entry'])}` · SL `{_fmt_price(plan['sl'])}`\n"
+            f"TP1 `{_fmt_price(plan['tp1'])}` (1:{plan['rr1']:.0f}) · "
+            f"TP2 `{_fmt_price(plan['tp2'])}` (1:{plan['rr2']:.0f})"
+        )
+        plan_source = "M15 OB" if plan["ob_used"] else "9AM open"
+    else:
+        plan_str = "—"
+        plan_source = "—"
+
+    intra = row.get("intraday_profile") or {}
+    intra_str = intra.get("label", "—") if isinstance(intra, dict) else "—"
+    smt_sess = row.get("smt_session")
+    smt_value = f"{smt_label} ({smt_sess})" if smt_sess and smt_label != "—" else smt_label
+
+    fields = [
+        {"name": "Setup",        "value": f"**{setup}**",                                              "inline": True},
+        {"name": "Grade",        "value": f"{grade_badge}**{grade} ({row.get('score', 0)}/12)**",      "inline": True},
+        {"name": "Key Time",     "value": f"**{kt}** · {row.get('key_time_window_sast', '')}",         "inline": True},
+        {"name": "Trade Plan",   "value": plan_str,                                                     "inline": False},
+        {"name": "Entry Source", "value": plan_source,                                                  "inline": True},
+        {"name": "Entry Zone",   "value": entry_str,                                                    "inline": True},
+        {"name": "9AM Candle",   "value": c9_str,                                                      "inline": True},
+        {"name": "CRT Range H/L","value": crt_str,                                                     "inline": True},
+        {"name": "Market Profile","value": f"{row.get('profile_type', '?')} — {row.get('profile_label', '')}", "inline": False},
+        {"name": "Intraday",     "value": intra_str,                                                    "inline": True},
+        {"name": "DOL Bias",     "value": row.get("dol_bias", "?") or "—",                             "inline": True},
+        {"name": "SMT",          "value": smt_value,                                                    "inline": True},
+        {"name": "OHLC Pattern", "value": row.get("ohlc_pattern", "?"),                                 "inline": True},
+    ]
+
+    prov_suffix = _crt_forming_suffix(row, "9AM")
+    embed = {
+        "title":       f"{arrow} {grade_badge}{pair} — 9AM CRT (NY PM) {setup}{prov_suffix}",
+        "description": row.get("notes") or "9AM CRT scanner: NY PM confluence.",
+        "color":       colour,
+        "fields":      fields,
+        "footer":      {"text": f"9AM CRT · session {session} SAST · {_now_utc_str()} ({_now_sast_str()} SAST)"},
+    }
+    if _post_discord(embed):
+        _mark_sent(pair, rule)
+        log.info("CRT-9AM alert sent: %s %s grade=%s kt=%s session=%s",
                  pair, setup, grade, kt, session)
 
 
