@@ -42,16 +42,10 @@ from crt_utils import (
     ohlc_pattern,
 )
 
-CRT_UNIVERSE = [
-    "EUR/USD", "GBP/USD", "USD/JPY", "USD/CHF", "AUD/USD",
-    "USD/CAD", "NZD/USD", "EUR/GBP", "EUR/JPY", "EUR/CHF",
-    "EUR/AUD", "GBP/JPY", "GBP/CHF", "AUD/JPY", "CAD/JPY",
-    "GBP/AUD", "AUD/CAD", "AUD/CHF", "AUD/NZD",  # AUD crosses
-    "XAU/USD", "XAG/USD",
-    "DE30", "US30", "USTEC",
-    "DXY",  # US Dollar Index (broker: DXYm on Exness)
-    "BTC/USD",  # broker: BTCUSDm on Exness
-]
+from config import PRIORITY_PAIRS
+
+# Same watchlist as TDI123 / BTMM (changed 2026-11-03 at Jo-zane's request)
+CRT_UNIVERSE = list(PRIORITY_PAIRS)
 
 NY_HOUR_CBDR = 17
 NY_HOUR_ASIA = 21

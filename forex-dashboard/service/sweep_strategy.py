@@ -43,7 +43,7 @@ import instruments
 import market_hours
 from config import PRIORITY_PAIRS
 
-EXTRA_SYMBOLS = ["USOIL", "UKOIL", "EUR/CAD"]
+EXTRA_SYMBOLS = [s for s in ["USOIL", "UKOIL", "EUR/CAD"] if s not in PRIORITY_PAIRS]  # deduped: now in PRIORITY_PAIRS
 SWEEP_UNIVERSE = list(PRIORITY_PAIRS) + EXTRA_SYMBOLS
 M15_LIMIT = 400
 H1_LIMIT = 300

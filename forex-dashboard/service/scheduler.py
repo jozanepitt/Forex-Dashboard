@@ -294,6 +294,12 @@ def _refresh_all_inner():
         except Exception as e:
             log.warning("alerts failed: %s", e)
 
+    # Run 1AM CRT scanner + Discord alerts (London Open / Silver Bullet)
+    try:
+        _run_crt_1am_alerts()
+    except Exception as e:
+        log.warning("CRT-1AM alerts failed: %s", e)
+
     # Run 5AM CRT scanner + Discord alerts (NY Open kill zone)
     try:
         _run_crt_5am_alerts()
@@ -360,6 +366,12 @@ def _refresh_all_inner():
     except Exception as e:
         log.warning("Sweep alerts failed: %s", e)
 
+    # ASIA3PUSH (BTMM 3 pushes out of Asia) review heads-up - added 2026-11-05
+    try:
+        _run_asia3push_alerts()
+    except Exception as e:
+        log.warning("ASIA3PUSH alerts failed: %s", e)
+
     # Notify dashboard subscribers via WebSocket (listener registered by app.main).
     _notify_refresh(updated)
 
@@ -398,6 +410,24 @@ def _run_alerts():
             )
         except Exception as e:
             log.debug("alert eval failed for %s: %s", sym, e)
+
+
+def _run_crt_1am_alerts():
+    """Run the 1AM CRT scanner and fire Discord alerts (added 2026-11-03)."""
+    import cache
+    import crt_strategy
+
+    candles_by_pair = {sym: {"m15": cache.read_candles(sym, "15min", limit=400)}
+                       for sym in crt_strategy.CRT_UNIVERSE}
+    live = _live_symbols("CRT-1AM", candles_by_pair, [("m15", "15min")])
+    result = crt_strategy.analyze_universe(candles_by_pair)
+    for row in result.get("pairs", []):
+        if row.get("symbol") not in live:
+            continue
+        try:
+            alerts.alert_crt_1am_setup(row["symbol"], row)
+        except Exception as e:
+            log.debug("CRT-1AM alert eval failed for %s: %s", row.get("symbol"), e)
 
 
 def _run_crt_5am_alerts():
@@ -568,6 +598,27 @@ def _run_sweep_alerts():
             log.debug("SWEEP alert eval failed for %s: %s", row.get("symbol"), e)
 
 
+
+
+def _run_asia3push_alerts():
+    """ASIA3PUSH: 3 pushes out of the Asian range on M15 -> review heads-up."""
+    import cache
+    import asia3push
+
+    candles_by_pair = {sym: {"m15": cache.read_candles(sym, "15min", limit=DEFAULT_BACKFILL)}
+                       for sym in PRIORITY_PAIRS}
+    live = _live_symbols("ASIA3PUSH", candles_by_pair, [("m15", "15min")])
+    result = asia3push.analyze_universe({s: c for s, c in candles_by_pair.items() if s in live})
+    rows = result.get("pairs", [])
+    for row in rows:
+        if row.get("symbol") not in live:
+            continue
+        try:
+            alerts.alert_asia3push(row["symbol"], row)
+        except Exception as e:  # noqa: BLE001
+            log.debug("ASIA3PUSH alert failed for %s: %s", row.get("symbol"), e)
+    log.info("ASIA3PUSH: %d/%d live pairs scanned, %d with 3 pushes", len(live), len(PRIORITY_PAIRS), len(rows))
+
 def _run_tdi123_alerts():
     """Run the TDI Cycle 123 scanner and fire Discord alerts for confirmed setups."""
     import cache
@@ -648,6 +699,8 @@ def _run_id50_alerts():
             alerts.alert_id50_setup(row["symbol"], row)
         except Exception as e:
             log.debug("BTMM_ID50 alert eval failed for %s: %s", row.get("symbol"), e)
+        if row.get("timeframe") == "H1":
+            continue   # watch embeds are M15-only
         try:
             alerts.alert_id50_watch(row["symbol"], row)
         except Exception as e:

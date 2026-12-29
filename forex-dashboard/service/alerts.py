@@ -492,6 +492,82 @@ def _build_crt_trade_plan(pair: str, row: dict, setup: str, candle_key: str) -> 
             "rr1": 2.0, "rr2": 3.0, "ob_used": entry_ob is not None}
 
 
+def alert_crt_1am_setup(pair: str, row: dict):
+    """1AM CRT (London) Discord alert, added 2026-11-03. Mirrors the 5AM alert:
+    A + B grades by default (CRT_1AM_GRADE_A_ONLY=true for A only), only while
+    the London Open / Silver Bullet key time is WAITING or ACTIVE, live session
+    only, throttled once per session per direction. `row` is one element of
+    crt_strategy.analyze_universe()['pairs']."""
+    import os
+    if not _signal_allowed("CRT1AM", row.get("timeframe"), row.get("grade")):   # DISCORD_SIGNALS allowlist
+        return
+    setup = row.get("setup")
+    grade = row.get("grade")
+    kt = row.get("key_time_status")
+    if setup not in ("BUY", "SELL"):
+        return
+    a_only = os.environ.get("CRT_1AM_GRADE_A_ONLY", "false").lower() in ("1", "true", "yes")
+    if grade not in (("A",) if a_only else ("A", "B")):
+        return
+    # User decision 2026-12-29: B setups only reach Discord at score >= 7
+    # (CRT_B_MIN_SCORE, default 7). A setups (score >= 9) are unaffected.
+    if grade == "B" and (row.get("score") or 0) < int(os.environ.get("CRT_B_MIN_SCORE", "7")):
+        log.debug("CRT-1AM SUPPRESSED %s: Grade B score %s < min", pair, row.get("score"))
+        return
+    if kt not in ("WAITING", "ACTIVE"):
+        return
+    if not row.get("session_is_live", True):
+        return
+    session = row.get("session_1am_sast", "")
+    rule = f"crt1am_{setup.lower()}_{session.replace(' ', '_').replace(':', '')}"
+    if _is_throttled(pair, rule):
+        return
+
+    arrow = "\U0001F4C8" if setup == "BUY" else "\U0001F4C9"
+    badge = "\u2B50 " if grade == "A" else ""
+    colour = 0xFFD700 if grade == "A" else (_COLOURS["strong_buy"] if setup == "BUY" else _COLOURS["strong_sell"])
+    plan = _build_crt_trade_plan(pair, row, setup, candle_key="candle_1am")
+    if plan:
+        plan_str = (f"Entry `{_fmt_price(plan['entry'])}` | SL `{_fmt_price(plan['sl'])}`\n"
+                    f"TP1 `{_fmt_price(plan['tp1'])}` (1:2) | TP2 `{_fmt_price(plan['tp2'])}` (1:3)")
+        plan_src = "M15 OB" if plan["ob_used"] else "1AM open"
+    else:
+        plan_str, plan_src = "-", "-"
+    c1 = row.get("candle_1am") or {}
+    c1_str = (f"O `{_fmt_price(c1.get('open'))}` -> C `{_fmt_price(c1.get('close'))}` ({c1.get('type', '?')})"
+              if c1.get("open") is not None and c1.get("close") is not None else "-")
+    hi, lo = row.get("crt_high"), row.get("crt_low")
+    rng = f"`{_fmt_price(hi)}` / `{_fmt_price(lo)}`" if (hi and lo) else "-"
+    intra = row.get("intraday_profile") or {}
+    intra_str = intra.get("label", "-") if isinstance(intra, dict) else "-"
+    prov = row.get("provisional", False)
+    prov_suffix = f"  (1AM candle still forming, {row.get('m15_count', 0)}/16 M15 bars)" if prov else ""
+    fields = [
+        {"name": "Setup", "value": f"**{setup}**", "inline": True},
+        {"name": "Grade", "value": f"{badge}**{grade} ({row.get('score', 0)}/12)**", "inline": True},
+        {"name": "Key Time", "value": f"**{kt}** | {row.get('key_time_window_sast', '')}", "inline": True},
+        {"name": "Trade Plan", "value": plan_str, "inline": False},
+        {"name": "Entry Source", "value": plan_src, "inline": True},
+        {"name": "1AM Candle", "value": c1_str, "inline": True},
+        {"name": "CRT Range H/L", "value": rng, "inline": True},
+        {"name": "Market Profile", "value": f"{row.get('profile_type', '?')} - {row.get('profile_label', '')}", "inline": False},
+        {"name": "Intraday", "value": intra_str, "inline": True},
+        {"name": "DOL Bias", "value": row.get("dol_bias") or "-", "inline": True},
+        {"name": "SMT", "value": row.get("smt", "NONE"), "inline": True},
+        {"name": "OHLC Pattern", "value": row.get("ohlc_pattern", "?"), "inline": True},
+    ]
+    embed = {
+        "title": f"{arrow} {badge}{pair} - 1AM CRT (London) {setup}{prov_suffix}",
+        "description": row.get("notes") or "1AM CRT scanner: London Open / Silver Bullet confluence.",
+        "color": colour,
+        "fields": fields,
+        "footer": {"text": f"1AM CRT | session {session} SAST | {_now_utc_str()} ({_now_sast_str()} SAST)"},
+    }
+    if _post_discord(embed):
+        _mark_sent(pair, rule)
+        log.info("CRT-1AM alert sent: %s %s grade=%s kt=%s session=%s", pair, setup, grade, kt, session)
+
+
 def alert_crt_5am_setup(pair: str, row: dict):
     """Fire when a 5AM CRT scanner row reaches Grade A in the NY Open kill zone.
 
@@ -514,6 +590,12 @@ def alert_crt_5am_setup(pair: str, row: dict):
     if grade not in allowed_grades:
         if grade == "B":
             log.debug("CRT-5AM SUPPRESSED %s: Grade B (A-only mode)", pair)
+        return
+    # User decision 2026-12-29: B setups only reach Discord at score >= 7
+    # (CRT_B_MIN_SCORE, default 7). A setups (score >= 9) are unaffected.
+    import os as _os
+    if grade == "B" and (row.get("score") or 0) < int(_os.environ.get("CRT_B_MIN_SCORE", "7")):
+        log.debug("CRT-5AM SUPPRESSED %s: Grade B score %s < min", pair, row.get("score"))
         return
     if kt not in ("WAITING", "ACTIVE"):
         return
@@ -708,7 +790,7 @@ def evaluate_pair(pair_symbol: str, signal: str, score: float,
 # Indices don't carry a slash-separated currency pair; map the ones we watch to
 # the currency whose high-impact news actually moves them.
 _INDEX_CCY = {"DE30": "EUR", "GER40": "EUR", "US30": "USD", "USTEC": "USD",
-              "NAS100": "USD", "SPX500": "USD", "UK100": "GBP", "JP225": "JPY",
+              "NAS100": "USD", "SPX500": "USD", "US500": "USD", "UK100": "GBP", "JP225": "JPY",
               "DXY": "USD"}  # US Dollar Index reacts to USD news
 
 
@@ -1209,10 +1291,10 @@ def alert_id50_setup(pair: str, row: dict):
 
     embed = {
         "title":       f"{arrow} ⭐ {pair} — ID50 {setup}",
-        "description": row.get("notes") or "ID50 — 50-EMA first-retest bounce, M15.",
+        "description": row.get("notes") or f"ID50 — 50-EMA first-retest bounce, {timeframe}.",
         "color":       0x34D399,
         "fields":      fields,
-        "footer":      {"text": f"BTMM ID50 M15 · {_now_utc_str()} ({_now_sast_str()} SAST)"},
+        "footer":      {"text": f"BTMM ID50 {timeframe} · {_now_utc_str()} ({_now_sast_str()} SAST)"},
     }
     if _post_discord(embed):
         _mark_sent(pair, rule)
@@ -1924,3 +2006,63 @@ def alert_sweep_setup(pair: str, row: dict):
         if sig_ts is not None:
             _sweep_last_alerted[pair] = sig_ts
         log.info("SWEEP alert sent: %s %s grade %s (UNVALIDATED strategy)", pair, setup, grade)
+
+
+# -- ASIA3PUSH: BTMM three pushes out of Asia (REVIEW heads-up, added 2026-11-05) --
+
+def _sast_hm(ts_utc) -> str:
+    return (datetime.fromtimestamp(int(ts_utc), timezone.utc) + timedelta(hours=2)).strftime("%H:%M")
+
+
+def alert_asia3push(pair: str, row: dict, test: bool = False) -> bool:
+    """Post a review heads-up when asia3push.detect() fired. Not a trade
+    signal: no R:R gate. Once per pair per direction per trading day."""
+    if not test and not _signal_allowed("ASIA3PUSH", "M15"):
+        return False
+    if not row or not row.get("signal"):
+        return False
+    direction = row.get("direction")
+    rule = f"asia3push_{direction}_{row.get('day')}"
+    if not test and _throttle_key(pair, rule) in _last_sent:
+        return False
+    up = direction == "UP"
+    f = lambda p: f"`{_fmt_price(p, pair)}`"
+    pushes = "\n".join(f"Push {i+1}: {f(p['price'])} at {_sast_hm(p['ts_utc'])} SAST"
+                       for i, p in enumerate(row.get("pushes") or []))
+    rsi = row.get("tdi_rsi")
+    zone = ("oversold zone" if up else "overbought zone") if row.get("tdi_extreme") else "not at an extreme"
+    conf = []
+    if row.get("shape"):
+        conf.append(f"{row['shape']} shape forming")
+    if row.get("ema513_cross_back"):
+        conf.append("5/13 EMA crossed back")
+    adr = row.get("adr_used_pct")
+    title = "\U0001F50E BTMM 3-PUSH OUT OF ASIA \u2014 REVIEW"
+    if test:
+        title = "\U0001F9EA TEST \u2014 " + title
+    embed = {
+        "title": title,
+        "description": (f"**{pair}** \u2014 3 pushes {'down below the Asian low' if up else 'up above the Asian high'}"
+                        f" \u2192 possible reversal **{'UP' if up else 'DOWN'}**\n"
+                        "\u26A0\uFE0F **Review only \u2014 not an entry.**"
+                        + ("\n**TEST POST \u2014 example layout, not a live setup.**" if test else "")),
+        "color": 0xFF9800,   # orange = review heads-up (distinct from trade colours)
+        "fields": [
+            {"name": "Possible reversal", "value": f"**{'UP' if up else 'DOWN'}**", "inline": True},
+            {"name": "Asian high / low", "value": f"{f(row.get('asian_high'))} / {f(row.get('asian_low'))}", "inline": True},
+            {"name": "Current price", "value": f(row.get("price")), "inline": True},
+            {"name": "The 3 pushes", "value": pushes or "\u2014", "inline": False},
+            {"name": "Low of day" if up else "High of day", "value": f(row.get("lod") if up else row.get("hod")), "inline": True},
+            {"name": "TDI RSI", "value": f"{rsi} ({zone})" if rsi is not None else "n/a", "inline": True},
+            {"name": "ADR used", "value": f"{adr:.0f}%" if adr is not None else "n/a", "inline": True},
+            {"name": "Confirmation started?", "value": ", ".join(conf) if conf else "No W/M or 5/13 cross back yet", "inline": False},
+            {"name": f"Review stop ({row.get('stop_label', '10 pips')} beyond day " + ("low)" if up else "high)"),
+             "value": f(row.get("review_stop")), "inline": True},
+        ],
+        "footer": {"text": f"ASIA3PUSH M15 \u00B7 review heads-up, not a signal \u00B7 {_now_sast_str()} SAST"},
+    }
+    ok = _post_discord(embed)
+    if ok and not test:
+        _mark_sent(pair, rule)
+        log.info("ASIA3PUSH review sent: %s possible reversal %s", pair, direction)
+    return ok

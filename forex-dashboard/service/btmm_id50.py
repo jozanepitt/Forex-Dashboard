@@ -844,13 +844,15 @@ def analyze_universe(candles_by_pair: dict[str, dict]) -> dict:
             row = {"symbol": sym, "setup": "NO-TRADE", "grade": "NO-DATA",
                    "reason": f"error: {e}", "score": 0}
         pairs_out.append(row)
-        if h1:
-            try:
-                h1_row = analyze_pair_h1(sym, h1)
-                if h1_row.get("setup") in ("BUY", "SELL"):
-                    pairs_out.append(h1_row)
-            except Exception as e:  # noqa: BLE001
-                log.debug("btmm_id50 H1 failed for %s: %s", sym, e)
+        # H1 scan (same checklist on the 1hr). Always one H1 row per symbol so
+        # the dashboard shows every pair on both timeframes (2026-11-03).
+        try:
+            h1_row = analyze_pair_h1(sym, h1) if h1 else _no_trade(sym, "no H1 candles", "H1")
+        except Exception as e:  # noqa: BLE001
+            log.debug("btmm_id50 H1 failed for %s: %s", sym, e)
+            h1_row = {"symbol": sym, "setup": "NO-TRADE", "grade": "NO-DATA",
+                      "reason": f"error: {e}", "score": 0, "timeframe": "H1"}
+        pairs_out.append(h1_row)
         try:
             watch = _watch_row(sym, m15, row)
         except Exception:  # noqa: BLE001  best-effort watch, never fail the universe
@@ -873,6 +875,8 @@ def analyze_universe(candles_by_pair: dict[str, dict]) -> dict:
         "grade_aplus": grade_aplus,
         "grade_b": grade_b,
         "pairs": pairs_out,
+        "m15_count": sum(1 for p in pairs_out if (p.get("timeframe") or "M15") == "M15"),
+        "h1_count": sum(1 for p in pairs_out if p.get("timeframe") == "H1"),
         "watches": sorted(watch_rows, key=lambda w: w["cross_age"]),
         "watch_count": len(watch_rows),
     }

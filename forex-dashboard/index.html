@@ -468,7 +468,7 @@ td.mono{font-family:var(--font-mono)}
   <button class="mode-tab" data-mode="engulfing">🕯 Engulfing</button>
   <button class="mode-tab" data-mode="sweep">🧲 Sweep</button>
   <button class="mode-tab" data-mode="tdi123">🎯 TDI 123</button>
-  <button class="mode-tab" data-mode="id50">🎯 ID50 M15</button>
+  <button class="mode-tab" data-mode="id50">🎯 ID50 M15+H1</button>
   <button class="mode-tab" data-mode="journal">📒 Journal</button>
   <button class="mode-tab" data-mode="backtest">📈 Backtest</button>
 </div>
@@ -1204,14 +1204,27 @@ const FOREX_PAIRS = [
   { symbol:'USTEC',   base:20000,  type:'index', pip:1.0,  decimals:1, pipValue:1 },
   { symbol:'DXY',     base:100.0,  type:'index', pip:0.01, decimals:3, pipValue:1 },
   { symbol:'BTC/USD', base:65000,  type:'crypto', pip:1.0, decimals:1, pipValue:1 },
-  { symbol:'ETH/USD', base:3200,   type:'crypto', pip:0.1, decimals:2, pipValue:1 }
+  { symbol:'ETH/USD', base:3200,   type:'crypto', pip:0.1, decimals:2, pipValue:1 },
+  { symbol:'GBP/NZD', base:2.3900, type:'minor', pip:0.0001, decimals:5, pipValue:6.0 },
+  { symbol:'EUR/NZD', base:1.9900, type:'minor', pip:0.0001, decimals:5, pipValue:6.0 },
+  { symbol:'CHF/JPY', base:193.10, type:'minor', pip:0.01, decimals:3, pipValue:6.5 },
+  { symbol:'EUR/CAD', base:1.5660, type:'minor', pip:0.0001, decimals:5, pipValue:7.3 },
+  { symbol:'GBP/CAD', base:1.8780, type:'minor', pip:0.0001, decimals:5, pipValue:7.3 },
+  { symbol:'USD/ZAR', base:16.620, type:'exotic', pip:0.0001, decimals:5, pipValue:0.6 },
+  { symbol:'US500',   base:7576,   type:'index', pip:1.0,  decimals:2, pipValue:1 },
+  { symbol:'UK100',   base:10628,  type:'index', pip:1.0,  decimals:2, pipValue:1 },
+  { symbol:'JP225',   base:63100,  type:'index', pip:1.0,  decimals:1, pipValue:1 },
+  { symbol:'USOIL',   base:95.20,  type:'energy', pip:0.01, decimals:3, pipValue:1 },
+  { symbol:'UKOIL',   base:99.00,  type:'energy', pip:0.01, decimals:3, pipValue:1 }
 ];
 
 const PRIORITY_PAIRS = [
   'EUR/USD', 'GBP/USD', 'USD/JPY', 'USD/CHF', 'AUD/USD', 'USD/CAD', 'NZD/USD',
   'EUR/GBP', 'EUR/JPY', 'GBP/JPY', 'AUD/JPY', 'EUR/CHF', 'GBP/CHF', 'CAD/JPY', 'EUR/AUD',
   'GBP/AUD', 'AUD/CAD', 'AUD/CHF', 'AUD/NZD',
-  'XAU/USD', 'XAG/USD', 'DE30', 'US30', 'USTEC', 'DXY', 'BTC/USD', 'ETH/USD'
+  'XAU/USD', 'XAG/USD', 'DE30', 'US30', 'USTEC', 'DXY', 'BTC/USD', 'ETH/USD',
+  'GBP/NZD', 'EUR/NZD', 'CHF/JPY', 'EUR/CAD', 'GBP/CAD', 'USD/ZAR',
+  'US500', 'UK100', 'JP225', 'USOIL', 'UKOIL'
 ];
 
 // Per-asset base stop distance in PRICE terms (mirrors backend
@@ -1224,6 +1237,10 @@ function baseRisk(pair) {
   if (pair && pair.type === 'metal')  floorPips = (pair.symbol === 'XAG/USD') ? 40 : 60;
   else if (pair && pair.type === 'index')  floorPips = pair.symbol === 'USTEC' ? 100 : (pair.symbol === 'US30' ? 75 : pair.symbol === 'DXY' ? 15 : 50);
   else if (pair && pair.type === 'crypto') floorPips = 150;
+  else if (pair && pair.type === 'energy') floorPips = 30;
+  else if (pair && pair.type === 'exotic') floorPips = 150;
+  const SYM_FLOOR = {'US500': 15, 'UK100': 25, 'JP225': 150, 'GBP/NZD': 15, 'EUR/NZD': 15, 'CHF/JPY': 12, 'EUR/CAD': 12, 'GBP/CAD': 12};
+  if (pair && SYM_FLOOR[pair.symbol] != null) floorPips = SYM_FLOOR[pair.symbol];
   return floorPips * pip;
 }
 
@@ -6538,7 +6555,7 @@ document.getElementById('engulfingRefreshBtn')?.addEventListener('click', loadEn
 // ID50 (M15 50-EMA bounce) — loader + renderer + chart overlay
 // ═════════════════════════════════════════════════════════════════════════════
 
-let id50Filter = 'ab'; // 'all', 'ab' (A+/A/B), 'aplus', 'a', 'b' — default hides C/NO-TRADE
+let id50Filter = 'all'; // 'all', 'ab' (A+/A/B), 'aplus', 'a', 'b' — default hides C/NO-TRADE
 let id50Data = null;
 
 function _id50GradeCell(g) {
@@ -6570,7 +6587,7 @@ async function loadId50() {
     if (!resp.ok) throw new Error(`Service returned ${resp.status}`);
     const data = await resp.json();
     id50Data = data;
-    id50Filter = 'ab';
+    id50Filter = 'all';
     renderId50Table(data);
     renderId50Watch(data);
   } catch (err) {
@@ -6683,6 +6700,7 @@ function renderId50Table(data) {
     `<button class="id50-summary-tile" data-id50-filter="a" ${tile('a')} style="color:var(--green)"><b>${data.grade_a || 0}</b> grade A</button>` +
     `<button class="id50-summary-tile" data-id50-filter="b" ${tile('b')} style="color:var(--cyan)"><b>${data.grade_b || 0}</b> grade B</button>` +
     `<button class="id50-summary-tile" data-id50-filter="all" ${tile('all')} style="color:var(--text-muted)">show all (incl. C/NO-TRADE)</button>` +
+    ` <span style="color:var(--text-muted);font-size:.72rem">${data.m15_count ?? '?'} pairs M15 · ${data.h1_count ?? '?'} pairs H1</span>` +
     stale;
 
   summary.querySelectorAll('[data-id50-filter]').forEach(btn => {

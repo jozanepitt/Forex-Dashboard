@@ -114,12 +114,26 @@ def test_h1_runs_the_same_rules():
     assert row["setup"] == "SELL" and row["timeframe"] == "H1"
 
 
-def test_universe_adds_h1_rows_only_when_they_signal():
+def test_universe_always_has_m15_and_h1_row_per_pair():
     res = I.analyze_universe({"EUR/USD": {"m15": _sell_setup(), "1h": _sell_setup()}})
-    tfs = [(p["symbol"], p["timeframe"]) for p in res["pairs"] if p["symbol"] == "EUR/USD"]
-    assert ("EUR/USD", "M15") in tfs and ("EUR/USD", "H1") in tfs
+    rows = {p["timeframe"]: p for p in res["pairs"] if p["symbol"] == "EUR/USD"}
+    assert set(rows) == {"M15", "H1"} and rows["H1"]["setup"] == "SELL"
     res = I.analyze_universe({"EUR/USD": {"m15": _sell_setup(), "1h": _sell_setup(entry=False)}})
-    assert [p["timeframe"] for p in res["pairs"] if p["symbol"] == "EUR/USD"] == ["M15"]
+    rows = {p["timeframe"]: p for p in res["pairs"] if p["symbol"] == "EUR/USD"}
+    assert set(rows) == {"M15", "H1"} and rows["H1"]["setup"] == "NO-TRADE"
+
+
+def test_universe_covers_every_pair_on_both_timeframes():
+    res = I.analyze_universe({})
+    n = len(I.BTMM_ID50_UNIVERSE)
+    assert res["m15_count"] == n and res["h1_count"] == n
+    assert {p["symbol"] for p in res["pairs"] if p["timeframe"] == "H1"} == set(I.BTMM_ID50_UNIVERSE)
+
+
+def test_h1_checklist_row_passes_h1_allowlist(monkeypatch):
+    monkeypatch.setattr(alerts, "DISCORD_SIGNALS", "ID50:H1")
+    assert alerts._signal_allowed("ID50", "H1", "A")
+    assert not alerts._signal_allowed("ID50", "M15", "A")
 
 
 def test_checklist_rows_stay_off_discord_by_default(monkeypatch):

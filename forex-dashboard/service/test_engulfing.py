@@ -258,13 +258,13 @@ def test_universe_is_every_dashboard_pair_plus_oil():
     assert "XAU/USD" in u and "XAG/USD" in u
     for back in ("US30", "USTEC", "DE30", "DXY", "BTC/USD", "ETH/USD"):
         assert back in u
-    assert u[-2:] == ["USOIL", "UKOIL"]
-    assert len(u) == len(set(u)) == len(PRIORITY_PAIRS) + 2
+    assert "USOIL" in u and "UKOIL" in u   # oil joined PRIORITY_PAIRS 2026-11-03
+    assert len(u) == len(set(u)) == len(PRIORITY_PAIRS) + len(e.EXTRA_SYMBOLS)
 
 
 def test_oil_symbols_have_instrument_specs():
     import instruments
-    for sym in e.EXTRA_SYMBOLS:
+    for sym in ("USOIL", "UKOIL"):
         assert instruments.spec(sym) is not None
         assert instruments.asset_class(sym) == "energy"
         assert instruments.pip_size(sym, 70.0) == 0.01

@@ -1,4 +1,4 @@
-"""Instrument specifications — single source of truth for pip/point size,
+﻿"""Instrument specifications â€” single source of truth for pip/point size,
 display precision, and per-asset stop-loss sizing.
 
 Values are anchored to the broker's own MT5 `symbol_info` (digits / point /
@@ -13,7 +13,7 @@ tick_size), cross-checked against standard trading conventions:
 
 WHY a table instead of price thresholds: the previous code inferred pip size
 from the price magnitude (e.g. `price > 5000 -> 1.0`). That silently breaks
-when a price crosses a threshold — e.g. Gold at ~4540 is one rally away from
+when a price crosses a threshold â€” e.g. Gold at ~4540 is one rally away from
 the >5000 index bucket, which would flip its pip from 0.10 to 1.0 (10x wrong).
 Keying off the symbol removes that whole class of bug.
 
@@ -43,7 +43,7 @@ _CLASS_SL = {
 
 # Per-symbol spec. `min_sl_pips` is the floor in this instrument's pip/point unit.
 SYMBOL_SPECS: dict[str, dict] = {
-    # ── FX majors / crosses (5-digit, pip = 0.0001) ──
+    # â”€â”€ FX majors / crosses (5-digit, pip = 0.0001) â”€â”€
     "EUR/USD": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=10),
     "GBP/USD": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=10),
     "AUD/USD": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=10),
@@ -54,34 +54,43 @@ SYMBOL_SPECS: dict[str, dict] = {
     "EUR/CHF": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=10),
     "EUR/AUD": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=12),
     "GBP/CHF": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=12),
-    "GBP/AUD": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=12),  # volatile GBP cross — wider floor
+    "GBP/AUD": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=12),  # volatile GBP cross â€” wider floor
     "AUD/CAD": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=10),
     "AUD/CHF": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=10),
     "AUD/NZD": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=10),  # tight range pair
-    "EUR/CAD": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=12),  # Sweep scanner only; not in PRIORITY_PAIRS
-    # ── JPY pairs (3-digit, pip = 0.01) ──
+    "EUR/CAD": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=12),
+    "GBP/NZD": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=15),  # volatile GBP cross
+    "EUR/NZD": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=15),
+    "GBP/CAD": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=12),
+    # Exotic: USD/ZAR ~16.6, daily range ~1500 pips -> floor 150 pips (~0.09%)
+    "USD/ZAR": dict(pip=0.0001, digits=5, cls="fx",  min_sl_pips=150),
+    # â”€â”€ JPY pairs (3-digit, pip = 0.01) â”€â”€
     "USD/JPY": dict(pip=0.01,   digits=3, cls="jpy", min_sl_pips=10),
     "EUR/JPY": dict(pip=0.01,   digits=3, cls="jpy", min_sl_pips=10),
     "GBP/JPY": dict(pip=0.01,   digits=3, cls="jpy", min_sl_pips=12),
     "AUD/JPY": dict(pip=0.01,   digits=3, cls="jpy", min_sl_pips=10),
     "CAD/JPY": dict(pip=0.01,   digits=3, cls="jpy", min_sl_pips=10),
-    # ── Metals ──
+    "CHF/JPY": dict(pip=0.01,   digits=3, cls="jpy", min_sl_pips=12),
+    # â”€â”€ Metals â”€â”€
     "XAU/USD": dict(pip=0.10,   digits=2, cls="metal", min_sl_pips=60),   # 60 pips = $6.00
     "XAG/USD": dict(pip=0.01,   digits=3, cls="metal", min_sl_pips=40),   # 40 pips = $0.40
-    # ── Indices (pip = 1 index point). Floors ≈ 0.2–0.33% of price so stops
-    #    clear intraday noise (Nasdaq is the most volatile → widest floor). ──
+    # â”€â”€ Indices (pip = 1 index point). Floors â‰ˆ 0.2â€“0.33% of price so stops
+    #    clear intraday noise (Nasdaq is the most volatile â†’ widest floor). â”€â”€
     "DE30":    dict(pip=1.0,    digits=1, cls="index", min_sl_pips=50),    # DAX  ~25k
     "US30":    dict(pip=1.0,    digits=1, cls="index", min_sl_pips=75),    # Dow  ~51k
     "USTEC":   dict(pip=1.0,    digits=1, cls="index", min_sl_pips=100),   # Nas  ~30k
-    # US Dollar Index. Broker (Exness) exposes it as "DXYm" — auto-suffix path
+    "US500":   dict(pip=1.0,    digits=2, cls="index", min_sl_pips=15),    # S&P  ~7.6k
+    "UK100":   dict(pip=1.0,    digits=2, cls="index", min_sl_pips=25),    # FTSE ~10.6k
+    "JP225":   dict(pip=1.0,    digits=1, cls="index", min_sl_pips=150),   # Nikkei ~63k
+    # US Dollar Index. Broker (Exness) exposes it as "DXYm" â€” auto-suffix path
     # handles this, no override needed. Price ~100, 3-digit, so pip=0.01 and
-    # min_sl_pips=15 ≈ 0.15% of price.
+    # min_sl_pips=15 â‰ˆ 0.15% of price.
     "DXY":     dict(pip=0.01,   digits=3, cls="index", min_sl_pips=15),
-    # ── Energy (Exness USOILm / UKOILm, 3-digit, ~$60-90). Used by the
-    #    Engulfing scanner only; not in PRIORITY_PAIRS. ──
+    # â”€â”€ Energy (Exness USOILm / UKOILm, 3-digit, ~$60-90). In PRIORITY_PAIRS
+    #    since 2026-11-03 (all scanners). â”€â”€
     "USOIL":   dict(pip=0.01,   digits=3, cls="energy", min_sl_pips=30),   # WTI, 30 pips = $0.30
     "UKOIL":   dict(pip=0.01,   digits=3, cls="energy", min_sl_pips=30),   # Brent
-    # ── Crypto ──
+    # â”€â”€ Crypto â”€â”€
     "BTC/USD": dict(pip=1.0,    digits=1, cls="crypto", min_sl_pips=150),
     "ETH/USD": dict(pip=0.1,    digits=2, cls="crypto", min_sl_pips=50),
 }
@@ -92,7 +101,7 @@ def _norm(symbol: Optional[str]) -> str:
 
 
 def _pip_from_price(price: Optional[float]) -> float:
-    """Legacy price-magnitude fallback — only used for symbols missing from the
+    """Legacy price-magnitude fallback â€” only used for symbols missing from the
     spec table. Kept conservative; real instruments resolve via SYMBOL_SPECS."""
     if price is None:
         return 0.0001
@@ -133,7 +142,7 @@ def price_decimals(symbol: Optional[str] = None, price: Optional[float] = None) 
 
 def fmt_price(symbol: Optional[str], price: Optional[float]) -> str:
     if price is None:
-        return "—"
+        return "â€”"
     return f"{price:.{price_decimals(symbol, price)}f}"
 
 

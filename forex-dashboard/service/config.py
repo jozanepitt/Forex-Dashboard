@@ -44,6 +44,10 @@ PRIORITY_PAIRS = [
     "DE30", "US30", "USTEC",  # DAX 40, Dow 30, Nasdaq 100 — MT5 maps to DE30m / US30m / USTECm
     "DXY",  # US Dollar Index — MT5 maps to DXYm on Exness
     "BTC/USD",  # Bitcoin — MT5 maps to BTCUSDm on Exness; spec in instruments.py
+    "GBP/NZD", "EUR/NZD", "CHF/JPY", "EUR/CAD", "GBP/CAD",  # added 2026-11-03
+    "USD/ZAR",  # exotic - wide floor; MT5 USDZARm
+    "US500", "UK100", "JP225",  # S&P 500, FTSE 100, Nikkei 225 - MT5 US500m / UK100m / JP225m
+    "USOIL", "UKOIL",  # WTI, Brent - MT5 USOILm / UKOILm
     "ETH/USD",  # Ethereum — MT5 maps to ETHUSDm on Exness; spec in instruments.py
 ]
 

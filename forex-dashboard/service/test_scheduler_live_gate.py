@@ -44,10 +44,12 @@ RUNNERS = [
     ("_run_engulfing_alerts", "engulfing_strategy", "analyze_universe", ["alert_engulfing_setup"]),
     ("_run_id50_alerts", "btmm_id50", "analyze_universe",
      ["alert_id50_setup", "alert_id50_watch"]),
+    ("_run_crt_1am_alerts", "crt_strategy", "analyze_universe", ["alert_crt_1am_setup"]),
     ("_run_crt_5am_alerts", "crt_strategy", "analyze_universe_5am", ["alert_crt_5am_setup"]),
     ("_run_vwap_bounce_alerts", "vwap_bounce_strategy", "analyze_universe", ["alert_vwap_bounce_setup"]),
     ("_run_sweep_alerts", "sweep_strategy", "analyze_universe", ["alert_sweep_setup"]),
     ("_run_ema1350_alerts", "ema1350_cross", "analyze_universe", ["alert_ema1350_setup"]),
+    ("_run_asia3push_alerts", "asia3push", "analyze_universe", ["alert_asia3push"]),
 ]
 
 

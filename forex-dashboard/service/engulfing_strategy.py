@@ -40,7 +40,7 @@ from tdi_cycle_123 import _atr, _htf_bias
 # plus the two oil contracts (user requests 2026-10-13). The oil symbols are
 # not in PRIORITY_PAIRS, so the scheduler fetches their candles separately
 # (EXTRA_SYMBOLS).
-EXTRA_SYMBOLS = ["USOIL", "UKOIL"]
+EXTRA_SYMBOLS = [s for s in ["USOIL", "UKOIL"] if s not in PRIORITY_PAIRS]  # deduped: oil now in PRIORITY_PAIRS
 ENGULF_UNIVERSE = list(PRIORITY_PAIRS) + EXTRA_SYMBOLS
 
 # Candles read per timeframe. Entries are H1 (trend from H4) and H4 (trend

@@ -1,4 +1,4 @@
-# service-guardian-loop.ps1
+﻿# service-guardian-loop.ps1
 # Keeps the forex signal service (app.py, port 3002) alive WITHOUT admin rights.
 # Launched hidden at logon by the Startup-folder shortcut, and also started
 # immediately when first installed. Loops every minute: if port 3002 is not
@@ -27,7 +27,15 @@ Write-Log "guardian loop started (pid $PID)"
 
 while ($true) {
     try {
-        $up = Get-NetTCPConnection -LocalPort 3002 -State Listen -ErrorAction SilentlyContinue
+        # 2026-11-04: after a Windows Update reboot, Get-NetTCPConnection started
+        # intermittently returning NOTHING for a port that was listening and answering,
+        # so this loop killed a healthy app.py every minute (131 kills, scans never ran).
+        # /health answering is the real proof of life -- check it first.
+        $healthOk = $false
+        try { $healthOk = ((Invoke-WebRequest -Uri "http://127.0.0.1:3002/health" -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200) } catch { }
+        $up = $null
+        if ($healthOk) { $up = $true }
+        if (-not $up) { $up = Get-NetTCPConnection -LocalPort 3002 -State Listen -ErrorAction SilentlyContinue }
         if (-not $up) {
             # Debounce: a single "not listening" snapshot can just be the brief
             # gap of a manual restart already in progress (kill old -> relaunch
@@ -38,6 +46,7 @@ while ($true) {
             # mode as the zombie-kill case below, just from the other side).
             Start-Sleep -Seconds 5
             $up = Get-NetTCPConnection -LocalPort 3002 -State Listen -ErrorAction SilentlyContinue
+            if (-not $up) { try { if ((Invoke-WebRequest -Uri "http://127.0.0.1:3002/health" -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200) { $up = $true } } catch { } }
         }
         if ($up) {
             # Listening is not the same as answering. The service has frozen with

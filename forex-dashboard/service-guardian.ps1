@@ -1,8 +1,8 @@
-# service-guardian.ps1
+﻿# service-guardian.ps1
 # Keeps the forex signal service alive. Run by the "ForexSignalService" scheduled
 # task at logon and every few minutes. If port 3002 is not listening, it relaunches
 # app.py DETACHED (via WMI Win32_Process.Create) so the service is owned by the WMI
-# host, not by this script or the Task Scheduler job — it survives session/task end.
+# host, not by this script or the Task Scheduler job â€” it survives session/task end.
 $ErrorActionPreference = "Stop"
 
 $dir = "C:\Users\jzpit\OneDrive\Documents\OpenCode\forex-dashboard\service"
@@ -15,9 +15,11 @@ function Write-Log($msg) {
 }
 
 try {
+    # 2026-11-04: port listing can falsely come back empty after Windows Update; /health is the real check.
+    try { if ((Invoke-WebRequest -Uri "http://127.0.0.1:3002/health" -UseBasicParsing -TimeoutSec 5).StatusCode -eq 200) { exit 0 } } catch { }
     $up = Get-NetTCPConnection -LocalPort 3002 -State Listen -ErrorAction SilentlyContinue
     if ($up) {
-        # Healthy — listening. Stay quiet (no log spam every 3 min).
+        # Healthy â€” listening. Stay quiet (no log spam every 3 min).
         exit 0
     }
 
